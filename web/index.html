@@ -1,0 +1,304 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>Jennie · AI 提示词编织器</title>
+  <link rel="icon" href="/assets/app-icon.png">
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <div class="wallpaper" aria-hidden="true"></div>
+  <header class="topbar pywebview-drag-region">
+    <div class="brand"><img src="/assets/app-icon.png" alt="" width="48" height="48">Jennie</div>
+    <nav class="stepper glass" aria-label="提示词生成步骤">
+      <button class="step-item" data-step="1" aria-current="step"><span class="number">1</span>描述需求</button>
+      <span data-icon="right"></span>
+      <button class="step-item" data-step="2" disabled><span class="number">2</span>澄清细节</button>
+      <span data-icon="right"></span>
+      <button class="step-item" data-step="3" disabled><span class="number">3</span>生成提示词</button>
+    </nav>
+    <div class="top-actions">
+      <button id="btn-status-pill" class="model glass" title="模型与连接设置">
+        <span id="status-dot"></span><span id="status-text">配置 AI</span><span data-icon="down"></span>
+      </button>
+      <div class="tools glass" role="group" aria-label="工具栏">
+        <button id="btn-new-task" aria-label="新建任务" data-icon="compose" title="新建任务" data-shortcut="N"></button>
+        <button id="btn-history" aria-label="历史记录" data-icon="history" title="历史记录" data-shortcut="Shift+H"></button>
+        <button id="btn-settings" aria-label="设置" data-icon="settings" title="设置" data-shortcut=","></button>
+      </div>
+    </div>
+  </header>
+
+  <main id="workspace">
+    <section class="stage brief" id="stage-1" aria-labelledby="brief-title">
+      <div class="welcome">
+        <div>
+          <h1 id="brief-title">你想让 Codex 做什么？</h1>
+          <p>用中文描述任务，Jennie 会帮你梳理细节，编织英文提示词。</p>
+        </div>
+      </div>
+      <div class="composer surface">
+        <label class="sr-only" for="input-raw-task">任务描述</label>
+        <textarea id="input-raw-task" rows="5" maxlength="50000" placeholder="描述想实现的功能、遇到的问题，或粘贴一段需求…" spellcheck="false"></textarea>
+        <div class="composer-meta">
+          <button id="btn-context" class="quiet"><span data-icon="plus-circle"></span><span id="context-label">添加项目上下文</span></button>
+          <div class="row small">
+            <button class="icon-button" id="btn-clear" title="清空任务描述" aria-label="清空任务描述" data-icon="clear" hidden></button>
+            <span id="char-count">0 字</span>
+          </div>
+        </div>
+        <div class="composer-foot">
+          <div class="row selectors">
+            <label class="picker" title="任务类型">
+              <span data-icon="layers"></span><span id="type-label">新功能开发</span><span data-icon="down"></span>
+              <select id="select-task-type" aria-label="任务类型">
+                <option value="feature">新功能开发</option>
+                <option value="bugfix">Bug 修复</option>
+                <option value="refactor">重构优化</option>
+                <option value="automation">脚本自动化</option>
+                <option value="testing">测试补全</option>
+                <option value="architecture">架构原型</option>
+              </select>
+            </label>
+            <label class="picker" title="目标执行环境">
+              <span data-icon="terminal"></span><span id="target-label">Codex CLI</span><span data-icon="down"></span>
+              <select id="select-codex-target" aria-label="目标执行环境">
+                <option value="codex_cli">Codex CLI</option>
+                <option value="chatgpt_codex">ChatGPT / Codex</option>
+                <option value="ide_agent">IDE 插件</option>
+              </select>
+            </label>
+          </div>
+          <div class="row actions">
+            <button id="btn-skip-qa" class="quiet" title="跳过追问，根据当前描述生成提示词">直接生成</button>
+            <button id="btn-analyze" class="primary" data-shortcut="Enter" title="分析需求并提出澄清问题">
+              <span data-icon="sparkles"></span>分析需求<span data-icon="arrow"></span>
+            </button>
+          </div>
+        </div>
+      </div>
+      <div class="examples">
+        <div class="split">
+          <h2>从示例开始</h2>
+          <button class="quiet" id="btn-shuffle"><span data-icon="refresh"></span>换一组</button>
+        </div>
+        <div class="example-grid" id="example-list"></div>
+      </div>
+    </section>
+
+    <section class="stage clarify" id="stage-2" hidden aria-labelledby="qa-title">
+      <div class="section-heading split">
+        <div><h1 id="qa-title" tabindex="-1">确认任务细节</h1><p id="supervisor-note"></p></div>
+        <button id="btn-apply-recommended" class="secondary"><span data-icon="sparkles"></span>采用推荐选项</button>
+      </div>
+      <details class="surface review" open>
+        <summary><span data-icon="target"></span>任务理解<span data-icon="down"></span></summary>
+        <div class="review-content">
+          <p id="analysis-understanding"></p>
+          <ul id="analysis-ambiguities" class="list"></ul>
+        </div>
+      </details>
+      <div id="questions-container" class="questions"></div>
+      <div id="followup-ready-banner" class="notice" role="status" hidden></div>
+      <div class="floating-actions glass">
+        <button id="btn-back-stage1" class="quiet"><span data-icon="left"></span>修改需求</button>
+        <span id="qa-progress"></span>
+        <div class="row actions">
+          <button id="btn-followup" class="secondary"><span data-icon="question"></span>继续追问</button>
+          <button id="btn-generate" class="primary" title="生成提示词" data-shortcut="Enter">生成提示词<span data-icon="arrow"></span></button>
+        </div>
+      </div>
+    </section>
+
+    <section class="stage result" id="stage-3" hidden aria-labelledby="result-title-cn">
+      <div class="section-heading split">
+        <div>
+          <h1 id="result-title-cn" tabindex="-1">提示词</h1>
+          <p id="result-title-en" lang="en"></p>
+        </div>
+        <div class="result-actions row">
+          <button id="btn-back-stage2" class="quiet"><span data-icon="left"></span>返回问答</button>
+          <button id="btn-open-refine" class="secondary"><span data-icon="sparkles"></span>继续微调</button>
+        </div>
+      </div>
+      <div class="work-panels">
+        <article class="surface audit">
+          <div class="panel-head split">
+            <h2>中文摘要</h2>
+            <span class="score" title="模型给出的提示词就绪度"><span data-icon="check-circle"></span>就绪度 <strong id="result-score"></strong></span>
+          </div>
+          <div class="panel-scroll" tabindex="0" aria-label="中文任务摘要">
+            <p id="result-verdict"></p>
+            <div id="refine-changelog-wrap" hidden><h3>本次调整</h3><ul id="refine-changelog" class="list"></ul></div>
+            <div><h3>核心目标</h3><p id="summary-goal"></p></div>
+            <div><h3>关键决策</h3><ul id="summary-decisions" class="list"></ul></div>
+            <div><h3>交付内容</h3><ul id="summary-deliverables" class="list"></ul></div>
+            <div><h3>限制条件</h3><ul id="summary-guardrails" class="list"></ul></div>
+            <div><h3>验收方式</h3><ul id="summary-verification" class="list"></ul></div>
+          </div>
+        </article>
+        <article class="surface output">
+          <div class="panel-head split">
+            <div class="segments" role="group" aria-label="提示词视图">
+              <button data-view="preview" aria-pressed="true">预览</button>
+              <button data-view="raw" aria-pressed="false">编辑</button>
+              <button data-view="json" aria-pressed="false">JSON</button>
+            </div>
+            <button id="btn-copy-prompt" class="primary"><span data-icon="copy"></span>复制提示词</button>
+          </div>
+          <div id="prompt-view-preview" class="panel-scroll markdown" lang="en" tabindex="0" aria-label="英文提示词预览"></div>
+          <textarea id="prompt-view-raw" class="panel-scroll code" aria-label="编辑英文提示词" spellcheck="false" hidden></textarea>
+          <pre id="prompt-view-json" class="panel-scroll code" aria-label="结构化 JSON" tabindex="0" hidden></pre>
+          <div class="output-foot split">
+            <span id="edit-state" role="status"></span>
+            <button id="btn-save-edit" class="quiet accent" data-shortcut="S" title="保存编辑" hidden><span data-icon="check"></span>保存编辑</button>
+            <div class="row">
+              <button id="btn-export-md" class="quiet"><span data-icon="download"></span>Markdown</button>
+              <button id="btn-export-json" class="quiet"><span data-icon="download"></span>JSON</button>
+            </div>
+          </div>
+        </article>
+      </div>
+    </section>
+  </main>
+
+  <dialog id="settings-modal" aria-labelledby="settings-title">
+    <div class="dialog-head split">
+      <h2 id="settings-title">设置</h2>
+      <button class="close" aria-label="关闭设置" data-icon="close" data-close></button>
+    </div>
+    <div class="segments wide" role="group" aria-label="设置分类">
+      <button data-preference="connection" aria-pressed="true">AI 模型</button>
+      <button data-preference="appearance" aria-pressed="false">外观与快捷键</button>
+    </div>
+    <div class="dialog-scroll">
+      <div id="connection-panel" class="form">
+        <div>
+          <label for="cfg-provider">AI 服务商</label>
+          <select id="cfg-provider"></select>
+        </div>
+        <div>
+          <div class="split"><label for="cfg-api-key">API Key</label><button class="link" id="btn-import" hidden>导入旧版配置</button></div>
+          <div class="input-with-button">
+            <input type="password" id="cfg-api-key" autocomplete="off" placeholder="输入 API Key" spellcheck="false">
+            <button id="btn-toggle-key" class="icon-button" aria-label="显示新输入的密钥" title="显示新输入的密钥" data-icon="eye"></button>
+          </div>
+          <div class="split hint-row"><p id="cfg-key-hint" class="hint"></p><button id="btn-remove-key" class="link danger" hidden>移除密钥</button></div>
+        </div>
+        <div>
+          <div class="split"><label for="cfg-model-preset">模型</label><button id="btn-fetch-models" class="link">拉取可用模型</button></div>
+          <select id="cfg-model-preset"></select>
+          <input id="cfg-model-custom" placeholder="输入模型 ID（如 gpt-4.1、claude-sonnet-4-5）" aria-label="自定义模型 ID" spellcheck="false" hidden>
+        </div>
+        <details id="cfg-advanced">
+          <summary>高级设置<span data-icon="down"></span></summary>
+          <div class="form">
+            <div>
+              <label for="cfg-api-format">接口协议</label>
+              <select id="cfg-api-format"></select>
+              <p class="hint">支持 OpenAI 兼容（绝大多数大模型与中转站）、Gemini 原生与 Anthropic Claude 原生。</p>
+            </div>
+            <div>
+              <label for="cfg-base-url">API 地址</label>
+              <input type="url" id="cfg-base-url" placeholder="https://api.openai.com/v1" spellcheck="false">
+              <p class="hint">密钥和任务内容会发送至此地址，请仅使用信任的服务。</p>
+            </div>
+            <div class="pair">
+              <div><label for="cfg-proxy-url">HTTP 代理（可选）</label>
+                <input type="url" id="cfg-proxy-url" placeholder="http://127.0.0.1:7890" spellcheck="false"></div>
+              <div><label for="cfg-timeout">超时（秒）</label><input type="number" id="cfg-timeout" min="15" max="300" value="90"></div>
+            </div>
+          </div>
+        </details>
+        <p id="test-conn-result" role="status" hidden></p>
+      </div>
+      <div id="appearance-panel" class="form" hidden>
+        <div>
+          <label for="cfg-theme">外观</label>
+          <select id="cfg-theme">
+            <option value="system">跟随系统</option><option value="light">浅色</option><option value="dark">深色</option>
+          </select>
+        </div>
+        <label class="split switch-row" for="cfg-opaque">降低透明度<input type="checkbox" id="cfg-opaque" role="switch"></label>
+        <div class="keymap">
+          <h3>快捷键</h3>
+          <p>新建任务<kbd data-key="N"></kbd></p>
+          <p>分析、生成或微调<kbd data-key="Enter"></kbd></p>
+          <p>历史记录<kbd data-key="Shift+H"></kbd></p>
+          <p>保存提示词编辑<kbd data-key="S"></kbd></p>
+          <p>打开设置<kbd data-key=","></kbd></p>
+        </div>
+        <p class="hint">Jennie 1.1.0</p>
+      </div>
+    </div>
+    <div class="dialog-foot split">
+      <button id="btn-test-conn" class="quiet accent">测试连接</button>
+      <div class="row actions">
+        <button class="secondary" data-close>取消</button>
+        <button class="primary" id="btn-save-settings">保存</button>
+      </div>
+    </div>
+  </dialog>
+
+  <dialog id="history-modal" aria-labelledby="history-title">
+    <div class="dialog-head split">
+      <div><h2 id="history-title">历史记录</h2><p class="hint" id="history-count">最近 50 条记录保存在本机</p></div>
+      <button class="close" aria-label="关闭历史记录" data-icon="close" data-close></button>
+    </div>
+    <div class="search">
+      <span data-icon="search"></span><input id="history-search" type="search" placeholder="搜索标题或任务描述" aria-label="搜索历史记录" autofocus>
+    </div>
+    <div id="history-list" class="dialog-scroll"></div>
+  </dialog>
+
+  <dialog id="context-modal" aria-labelledby="context-title">
+    <div class="dialog-head split">
+      <h2 id="context-title">项目上下文</h2>
+      <button class="close" aria-label="关闭项目上下文" data-close data-icon="close"></button>
+    </div>
+    <p class="hint">可补充技术栈、目录结构、报错日志或实现约束。请先移除密钥等敏感信息。</p>
+    <textarea id="input-project-context" rows="9" maxlength="120000" spellcheck="false" aria-label="项目上下文" placeholder="例如，项目使用 React 18 和 TypeScript，不要引入新的依赖。" autofocus></textarea>
+    <div class="dialog-foot split">
+      <button class="quiet danger" id="btn-remove-context">移除上下文</button>
+      <div class="row actions">
+        <button class="secondary" data-close>取消</button>
+        <button class="primary" id="btn-save-context">完成</button>
+      </div>
+    </div>
+  </dialog>
+
+  <dialog id="refine-modal" aria-labelledby="refine-title">
+    <div class="dialog-head split">
+      <h2 id="refine-title">微调提示词</h2>
+      <button class="close" aria-label="关闭微调" data-icon="close" data-close></button>
+    </div>
+    <p class="hint">Jennie 会根据你的意见同步更新英文提示词、中文摘要和 JSON。</p>
+    <textarea id="input-refine" rows="5" aria-label="修改意见" maxlength="10000" placeholder="例如，改用 Python 标准库，并添加异常处理和单元测试。" autofocus></textarea>
+    <div class="dialog-foot row actions">
+      <button class="secondary" data-close>取消</button>
+      <button id="btn-refine" class="primary" data-shortcut="Enter" title="提交微调"><span data-icon="sparkles"></span>提交微调</button>
+    </div>
+  </dialog>
+
+  <dialog id="confirm-modal" aria-labelledby="confirm-title" aria-describedby="confirm-message">
+    <h2 id="confirm-title">确认</h2>
+    <p id="confirm-message"></p>
+    <form method="dialog" class="dialog-foot row actions">
+      <button class="secondary" value="cancel" autofocus>取消</button>
+      <button id="btn-confirm" class="primary destructive" value="confirm">确认</button>
+    </form>
+  </dialog>
+  <dialog id="loading-overlay" aria-labelledby="loading-title">
+    <div class="spinner" aria-hidden="true"></div><h2 id="loading-title">正在分析需求…</h2>
+    <p id="loading-subtitle" class="hint">请稍候</p>
+  </dialog>
+  <div id="toast" role="status" aria-live="polite" hidden></div>
+  <div id="global-banner" role="alert" hidden>
+    <span data-icon="alert"></span><span id="banner-message"></span>
+    <button class="icon-button" id="banner-close-btn" data-icon="close" aria-label="关闭提示"></button>
+  </div>
+  <script src="/app.js"></script>
+</body>
+</html>

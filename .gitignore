@@ -1,0 +1,30 @@
+# User settings, private credentials, task history
+data/
+.env
+.env.*
+*.pem
+*.p12
+*.pfx
+*.key
+*.mobileprovision
+*.log
+
+# Local interpreters, packaging and test output
+.venv*/
+venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+.coverage
+build/
+dist/
+release/
+test-results/
+playwright-report/
+node_modules/
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
