@@ -6,7 +6,16 @@ from typing import Any, Callable, Dict, Tuple
 from urllib.parse import unquote
 
 from .ai_client import AIAPIError, generate_json, list_available_models, test_connection
-from .config import SettingsError, config_is_ready, load_config, public_config, save_config, updated_config
+from .config import (
+    SettingsError,
+    config_is_ready,
+    load_config,
+    public_config,
+    resolve_config_for_request,
+    save_config,
+    switch_profile,
+    updated_config,
+)
 from .prompts import (
     ANALYZE_SYSTEM_PROMPT,
     COMPILE_SYSTEM_PROMPT,
@@ -179,8 +188,17 @@ class Service:
         if method == "POST":
             if path == "/api/config":
                 return {"config": public_config(save_config(body))}
+            if path == "/api/config/switch":
+                return {
+                    "config": public_config(
+                        switch_profile(
+                            str(body.get("provider") or ""),
+                            str(body.get("model") or ""),
+                        )
+                    )
+                }
             if path in ("/api/test-connection", "/api/models"):
-                cfg = updated_config(load_config(), body)
+                cfg = resolve_config_for_request(body)
                 if path == "/api/models":
                     cfg.pop("model")
                     return {"models": self.gemini_list_models_fn(**cfg)}

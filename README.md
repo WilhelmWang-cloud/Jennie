@@ -4,7 +4,7 @@
 <h1 align="center">Jennie · AI 提示词编织器</h1>
 <p align="center"><strong>用中文说清需求，生成能交给 Codex 的英文工程提示词。</strong></p>
 <p align="center">
-  <a href="https://github.com/WilhelmWang-cloud/Jennie/releases/tag/v1.3.1">下载 v1.3.1</a> ·
+  <a href="https://github.com/WilhelmWang-cloud/Jennie/releases/tag/v1.4.0">下载 v1.4.0</a> ·
   <a href="#第一次使用">第一次使用</a> ·
   <a href="#模型与接口">模型与接口</a> ·
   <a href="docs/development.md">开发与打包</a>
@@ -22,17 +22,32 @@ Jennie 的名字来自珍妮纺纱机（Spinning Jenny）。输入一个想法�
 
 ## 下载桌面版
 
-| 系统 | 下载 v1.3.1 | 安装方式 |
+| 系统 | 下载 v1.4.0 | 安装方式 |
 | --- | --- | --- |
-| Windows 10 / 11 x64 | **[安装版 EXE](https://github.com/WilhelmWang-cloud/Jennie/releases/download/v1.3.1/Jennie-1.3.1-Windows-x64-Setup.exe)** | 推荐日常使用。运行安装向导，从开始菜单打开 Jennie。 |
-| Windows 10 / 11 x64 | [免安装版 ZIP](https://github.com/WilhelmWang-cloud/Jennie/releases/download/v1.3.1/Jennie-1.3.1-Windows-x64-portable.zip) | 完整解压，打开 `Jennie` 文件夹中的 `Jennie.exe`。请保留旁边的 `_internal` 文件夹。 |
-| macOS 13 及以上 · Apple 芯片 | **[下载 DMG](https://github.com/WilhelmWang-cloud/Jennie/releases/download/v1.3.1/Jennie-1.3.1-macOS-arm64.dmg)** | 打开磁盘映像，将 Jennie 拖入「应用程序」。 |
+| Windows 10 / 11 x64 | **[安装版 EXE](https://github.com/WilhelmWang-cloud/Jennie/releases/download/v1.4.0/Jennie-1.4.0-Windows-x64-Setup.exe)** | 推荐日常使用。运行安装向导，从开始菜单打开 Jennie。 |
+| Windows 10 / 11 x64 | [免安装版 ZIP](https://github.com/WilhelmWang-cloud/Jennie/releases/download/v1.4.0/Jennie-1.4.0-Windows-x64-portable.zip) | 完整解压，打开 `Jennie` 文件夹中的 `Jennie.exe`。请保留旁边的 `_internal` 文件夹。 |
+| macOS 13 及以上 · Apple 芯片 | **[下载 DMG](https://github.com/WilhelmWang-cloud/Jennie/releases/download/v1.4.0/Jennie-1.4.0-macOS-arm64.dmg)** | 打开磁盘映像，将 Jennie 拖入「应用程序」。 |
 
 桌面版已包含 Python 环境。首次使用需要连接一个模型服务，可使用自己的 API Key 或本机运行的模型。
 
 - **Windows** 支持 Windows 10 1809 及以上的 x64 系统。若提示缺少 WebView2，请从 [微软官网](https://developer.microsoft.com/microsoft-edge/webview2/#download) 安装 Evergreen Runtime。安装版默认放在 `%LOCALAPPDATA%\Programs\Jennie`，免安装版和安装版共用同一用户的设置与历史。
 - **Mac** 可在「关于本机」中查看芯片。已有旧版的用户可以退出旧版后替换应用，原有 Jennie 设置和历史保留。
-- **下载校验** 可对照 [SHA256SUMS.txt](https://github.com/WilhelmWang-cloud/Jennie/releases/download/v1.3.1/SHA256SUMS.txt) 检查文件。Windows 版未做发布者代码签名，Mac 版使用本地签名，未经过 Apple 公证。系统可能提示无法验证开发者，请先核对来源和校验值。
+- **下载校验** 可对照 [SHA256SUMS.txt](https://github.com/WilhelmWang-cloud/Jennie/releases/download/v1.4.0/SHA256SUMS.txt) 检查文件。Windows 版未做发布者代码签名，Mac 版使用本地签名，未经过 Apple 公证。系统可能提示无法验证开发者，请先核对来源和校验值。
+
+### macOS 首次打开弹出安全警告怎么办
+
+由于 Mac 版采用本地签名、未经过 Apple 付费公证，首次打开时系统可能提示「无法打开“Jennie”，因为 Apple 无法检查其是否包含恶意软件」或「已损坏，无法打开」。请先确认安装包来自本仓库官方 Release 且与 `SHA256SUMS.txt` 校验值一致，然后按以下任一方法放行（仅首次需要）：
+
+1. **通过系统设置放行（推荐）**：
+   - 先双击打开一次 Jennie，看到安全警告后点击「完成」或「好」。
+   - 打开 **系统设置 → 隐私与安全性**，向下滚动到「安全性」区域。
+   - 点击提示旁的 **「仍要打开」**，再次确认并输入开机密码或使用触控 ID 即可正常启动。
+2. **如果提示「已损坏，无法打开」或设置中未出现「仍要打开」**：
+   - 先将 `Jennie.app` 拖入「应用程序」文件夹，然后打开「终端」运行以下命令移除下载隔离标记，再重新打开即可：
+
+   ```bash
+   xattr -dr com.apple.quarantine /Applications/Jennie.app
+   ```
 
 <details>
 <summary>如何核对 SHA-256</summary>
@@ -40,12 +55,12 @@ Jennie 的名字来自珍妮纺纱机（Spinning Jenny）。输入一个想法�
 在下载目录中运行对应命令，将输出与校验文件中同名文件的值逐位比较。
 
 ```powershell
-Get-FileHash .\Jennie-1.3.1-Windows-x64-Setup.exe -Algorithm SHA256
-Get-FileHash .\Jennie-1.3.1-Windows-x64-portable.zip -Algorithm SHA256
+Get-FileHash .\Jennie-1.4.0-Windows-x64-Setup.exe -Algorithm SHA256
+Get-FileHash .\Jennie-1.4.0-Windows-x64-portable.zip -Algorithm SHA256
 ```
 
 ```bash
-shasum -a 256 Jennie-1.3.1-macOS-arm64.dmg
+shasum -a 256 Jennie-1.4.0-macOS-arm64.dmg
 ```
 
 </details>
@@ -53,7 +68,7 @@ shasum -a 256 Jennie-1.3.1-macOS-arm64.dmg
 ## 第一次使用
 
 1. 打开右上角的 **设置 → AI 模型**，选择服务商。使用云端服务时填入 API Key，使用本机 Ollama 时可留空。
-2. 点击 **拉取可用模型**，或手动输入模型 ID。点击 **测试连接**，确认可用后保存。测试和生成可能消耗服务商额度。
+2. 点击 **拉取可用模型**，或手动输入模型 ID。点击 **测试连接**，确认可用后保存。测试和生成可能消耗服务商额度。后续可随时点击顶部栏的模型胶囊一键切换同服务商下的不同模型，或快速切换已配置的其他服务商（各服务商密钥独立保存在系统钥匙串/凭据管理器中）。
 3. 输入需求，按需添加项目上下文，选择任务类型和使用环境。点击 **分析需求**，回答问题或采用推荐选项。需求已经明确时，可选 **直接生成**。
 4. 对照中文摘要检查英文提示词。点击 **继续微调** 补充要求，或直接编辑英文文本。可复制全文，也可导出 Markdown 或 JSON。
 

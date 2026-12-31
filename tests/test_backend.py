@@ -408,7 +408,7 @@ class TestDispatcherEndToEnd(unittest.TestCase):
         self.assertEqual(oai_data["config"]["api_format"], "openai")
         self.assertEqual(oai_data["config"]["api_key_masked"], "••••9876")
 
-        # Switching to keyless local Ollama clears stored secret and stays ready
+        # Switching to keyless local Ollama clears active secret and stays ready, while preserving saved remote profiles
         status_local, _, local_data = _dispatch_request(
             "/api/config",
             method="POST",
@@ -422,6 +422,37 @@ class TestDispatcherEndToEnd(unittest.TestCase):
         self.assertEqual(status_local, 200)
         self.assertFalse(local_data["config"]["has_api_key"])
         self.assertTrue(local_data["config"]["is_ready"])
+
+        # One-click switching back to previously saved OpenAI or Gemini restores each provider's own isolated key
+        st_sw1, _, sw1 = _dispatch_request(
+            "/api/config/switch",
+            method="POST",
+            payload={"provider": "openai", "model": "o4-mini"},
+        )
+        self.assertEqual(st_sw1, 200)
+        self.assertEqual(sw1["config"]["provider"], "openai")
+        self.assertEqual(sw1["config"]["model"], "o4-mini")
+        self.assertEqual(sw1["config"]["api_key_masked"], "••••9876")
+        self.assertEqual(config_mod.load_config()["api_key"], "sk-openai-newkey9876")
+
+        st_sw2, _, sw2 = _dispatch_request(
+            "/api/config/switch",
+            method="POST",
+            payload={"provider": "gemini"},
+        )
+        self.assertEqual(st_sw2, 200)
+        self.assertEqual(sw2["config"]["provider"], "gemini")
+        self.assertEqual(sw2["config"]["api_key_masked"], "••••1234")
+        self.assertEqual(config_mod.load_config()["api_key"], "AIzaSyTestSecretKey1234")
+
+        # Switching to an unconfigured remote provider without a key is still blocked
+        st_unconf, _, unconf = _dispatch_request(
+            "/api/config/switch",
+            method="POST",
+            payload={"provider": "anthropic"},
+        )
+        self.assertEqual(st_unconf, 400)
+        self.assertFalse(unconf["ok"])
 
     def test_validation_errors(self) -> None:
         status, _, data = _dispatch_request(

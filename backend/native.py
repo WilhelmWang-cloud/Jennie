@@ -44,20 +44,26 @@ class SystemKeyStore:
         else:
             raise RuntimeError("桌面版目前支持 macOS 和 Windows。")
 
-    def read(self) -> str:
+    def read(self, account: str = _KEYRING_ACCOUNT) -> str:
         try:
-            return self._vault.get_password(self._service, _KEYRING_ACCOUNT) or ""
+            return self._vault.get_password(self._service, account) or ""
         except Exception:
             raise config.SettingsError("系统凭据存储无法读取，请解锁钥匙串或凭据管理器后重试。") from None
 
-    def write(self, secret: str) -> None:
+    def write(self, secret: str, account: str = _KEYRING_ACCOUNT) -> None:
         try:
             if secret:
-                self._vault.set_password(self._service, _KEYRING_ACCOUNT, secret)
-            elif self.read():
-                self._vault.delete_password(self._service, _KEYRING_ACCOUNT)
+                self._vault.set_password(self._service, account, secret)
+            elif self.read(account):
+                self._vault.delete_password(self._service, account)
         except Exception:
             raise config.SettingsError("系统无法更新密钥，已取消保存。请检查凭据存储权限。") from None
+
+    def read_provider(self, provider: str) -> str:
+        return self.read(f"{_KEYRING_ACCOUNT}:{provider}")
+
+    def write_provider(self, provider: str, secret: str) -> None:
+        self.write(secret, f"{_KEYRING_ACCOUNT}:{provider}")
 
 
 def _inline_hash(source: str) -> str:

@@ -339,14 +339,64 @@ def _disk() -> Dict[str, Any]:
     raise SettingsError("无法读取本机 config.json，请先备份并检查文件格式和权限。")
 
 
-def _secret(disk: Dict[str, Any]) -> str:
+def _sanitize_models_list(raw: Any) -> List[Dict[str, str]]:
+    if not isinstance(raw, list):
+        return []
+    cleaned: List[Dict[str, str]] = []
+    seen: set[str] = set()
+    for item in raw:
+        if not isinstance(item, dict):
+            continue
+        mid = str(item.get("id") or "").strip()
+        if not mid or mid in seen or len(mid) > 200:
+            continue
+        seen.add(mid)
+        label = str(item.get("label") or mid).strip()[:200]
+        cleaned.append({"id": mid, "label": label})
+        if len(cleaned) >= 80:
+            break
+    return cleaned
+
+
+def _disk_profiles(disk: Dict[str, Any]) -> Dict[str, Dict[str, Any]]:
+    raw = disk.get("profiles")
+    if not isinstance(raw, dict):
+        return {}
+    out: Dict[str, Dict[str, Any]] = {}
+    for pid, entry in raw.items():
+        if pid in PROVIDERS_BY_ID and isinstance(entry, dict):
+            out[pid] = dict(entry)
+    return out
+
+
+def _read_provider_secret(provider: str, entry: Dict[str, Any], *, allow_legacy: bool = False) -> str:
     if _key_store is not None:
-        # Uninstalling the app or removing a profile can leave an unbound key.
-        # Earlier Jennie versions saved a base URL but no uses_system_key flag.
-        if not disk.get("base_url") or disk.get("uses_system_key") is False:
+        if not entry.get("base_url") or entry.get("uses_system_key") is False:
             return ""
-        return _key_store.read()
-    return str(disk.get("api_key") or "").strip()
+        if hasattr(_key_store, "read_provider"):
+            secret = _key_store.read_provider(provider)
+            if secret:
+                return secret
+            return _key_store.read() if allow_legacy else ""
+        return _key_store.read() if allow_legacy else ""
+    return str(entry.get("api_key") or "").strip()
+
+
+def _write_provider_secret(provider: str, secret: str) -> None:
+    if _key_store is None:
+        return
+    if hasattr(_key_store, "write_provider"):
+        _key_store.write_provider(provider, secret)
+    else:
+        _key_store.write(secret)
+
+
+def _secret(disk: Dict[str, Any]) -> str:
+    provider = str(disk.get("provider") or "").strip().lower()
+    if provider not in PROVIDERS_BY_ID:
+        disk_base = str(disk.get("base_url") or "").strip().rstrip("/")
+        provider = infer_provider(disk_base) if disk_base else _environment_target()[0]
+    return _read_provider_secret(provider, disk, allow_legacy=True)
 
 
 def _env(name: str) -> str:
@@ -478,12 +528,53 @@ def updated_config(current: Dict[str, Any], updates: Dict[str, Any]) -> Dict[str
     return cfg
 
 
+def resolve_config_for_request(updates: Dict[str, Any]) -> Dict[str, Any]:
+    """Resolve config for testing/fetching models, using a provider's own saved profile if switching."""
+    with _LOCK:
+        disk = _disk()
+        active_secret = _secret(disk)
+        current = _configured(disk, active_secret)
+        target_provider = str(updates.get("provider") or "").strip().lower()
+        if target_provider and target_provider != current.get("provider") and target_provider in PROVIDERS_BY_ID:
+            profiles = _disk_profiles(disk)
+            if target_provider in profiles:
+                entry = profiles[target_provider]
+                entry_with_provider = {**entry, "provider": target_provider}
+                saved_secret = _read_provider_secret(target_provider, entry_with_provider, allow_legacy=False)
+                current = _configured(entry_with_provider, saved_secret)
+        return updated_config(current, updates)
+
+
 def save_config(updates: Dict[str, Any]) -> Dict[str, Any]:
     with _LOCK:
         disk = _disk()
-        previous_secret = _secret(disk)
-        current = _configured(disk, previous_secret)
+        profiles = _disk_profiles(disk)
+        active_provider = str(disk.get("provider") or "").strip().lower()
+        if active_provider not in PROVIDERS_BY_ID:
+            disk_base = str(disk.get("base_url") or "").strip().rstrip("/")
+            active_provider = infer_provider(disk_base) if disk_base else _environment_target()[0]
+
+        # Preserve existing active config as a profile entry before updating.
+        if disk.get("base_url") and active_provider in PROVIDERS_BY_ID and active_provider not in profiles:
+            existing_entry = {k: v for k, v in disk.items() if k != "profiles"}
+            profiles[active_provider] = existing_entry
+
+        target_provider = str(updates.get("provider") or "").strip().lower()
+        switching_to_saved = (
+            bool(target_provider)
+            and target_provider != active_provider
+            and target_provider in profiles
+        )
+        if switching_to_saved:
+            base_disk = {**profiles[target_provider], "provider": target_provider}
+            previous_secret = _read_provider_secret(target_provider, base_disk, allow_legacy=False)
+        else:
+            base_disk = disk
+            previous_secret = _secret(disk)
+
+        current = _configured(base_disk, previous_secret)
         cfg = updated_config(current, updates)
+        final_provider = cfg["provider"]
         incoming = str(updates.get("api_key") or "").strip()
         # Environment credentials are read-only fallbacks, never copied to disk.
         secret = previous_secret
@@ -494,20 +585,161 @@ def save_config(updates: Dict[str, Any]) -> Dict[str, Any]:
         elif not cfg["api_key"] and previous_secret:
             # Switched to a keyless local endpoint: clear stored secret to avoid mismatch.
             secret = ""
-        to_write = {k: v for k, v in cfg.items() if k != "api_key"}
+
+        fetched_models = _sanitize_models_list(updates.get("models")) if "models" in updates else _sanitize_models_list(
+            profiles.get(final_provider, {}).get("models")
+        )
+        profile_entry: Dict[str, Any] = {k: v for k, v in cfg.items() if k != "api_key"}
+        if fetched_models:
+            profile_entry["models"] = fetched_models
         if _key_store is None:
-            to_write["api_key"] = secret
+            profile_entry["api_key"] = secret
         else:
-            to_write["uses_system_key"] = bool(secret)
-            if secret != previous_secret:
-                _key_store.write(secret)
+            profile_entry["uses_system_key"] = bool(secret)
+
+        profiles[final_provider] = profile_entry
+        to_write: Dict[str, Any] = {k: v for k, v in profile_entry.items() if k != "models"}
+        to_write["profiles"] = profiles
+
+        prev_provider_secret = _read_provider_secret(
+            final_provider,
+            profiles.get(final_provider, {}),
+            allow_legacy=(final_provider == active_provider),
+        ) if not switching_to_saved else previous_secret
+        wrote_key = False
+        if _key_store is not None:
+            if secret != prev_provider_secret or (updates.get("clear_api_key") and previous_secret):
+                _write_provider_secret(final_provider, secret)
+                if updates.get("clear_api_key") and hasattr(_key_store, "write_provider") and final_provider == active_provider:
+                    _key_store.write("")
+                wrote_key = True
         try:
             write_json(CONFIG_PATH, to_write)
         except OSError:
-            if _key_store is not None and secret != previous_secret:
-                _key_store.write(previous_secret)
+            if _key_store is not None and wrote_key:
+                _write_provider_secret(final_provider, prev_provider_secret)
             raise SettingsError("配置写入失败，请检查磁盘空间和用户目录权限。") from None
         return _configured(to_write, secret)
+
+
+def switch_profile(provider: str, model: str = "") -> Dict[str, Any]:
+    """Switch active provider/model using that provider's own saved profile (or keyless/env defaults)."""
+    provider_id = str(provider or "").strip().lower()
+    if provider_id not in PROVIDERS_BY_ID:
+        raise SettingsError("不支持的 AI 服务商选项。")
+    with _LOCK:
+        disk = _disk()
+        profiles = _disk_profiles(disk)
+        active_provider = str(disk.get("provider") or "").strip().lower()
+        if disk.get("base_url") and active_provider in PROVIDERS_BY_ID and active_provider not in profiles:
+            profiles[active_provider] = {k: v for k, v in disk.items() if k != "profiles"}
+
+        meta = get_provider_meta(provider_id)
+        if provider_id in profiles:
+            entry = {**profiles[provider_id], "provider": provider_id}
+            secret = _read_provider_secret(provider_id, entry, allow_legacy=(provider_id == active_provider))
+            cfg = _configured(entry, secret)
+        else:
+            entry = {
+                "provider": provider_id,
+                "api_format": meta["api_format"],
+                "base_url": _provider_url(provider_id),
+                "model": meta["default_model"],
+            }
+            secret = ""
+            cfg = _configured(entry, secret)
+            if not config_is_ready(cfg):
+                raise SettingsError(f"{meta['label']} 尚未配置 API Key，请先在设置中填写并保存。")
+
+        next_model = str(model or "").strip()
+        if next_model:
+            if cfg["api_format"] == "gemini":
+                next_model = next_model.removeprefix("models/")
+            cfg["model"] = next_model
+
+        profile_entry: Dict[str, Any] = {k: v for k, v in cfg.items() if k != "api_key"}
+        saved_models = _sanitize_models_list(profiles.get(provider_id, {}).get("models"))
+        if saved_models:
+            profile_entry["models"] = saved_models
+        if _key_store is None:
+            profile_entry["api_key"] = secret
+        else:
+            profile_entry["uses_system_key"] = bool(secret)
+
+        profiles[provider_id] = profile_entry
+        to_write: Dict[str, Any] = {k: v for k, v in profile_entry.items() if k != "models"}
+        to_write["profiles"] = profiles
+        try:
+            write_json(CONFIG_PATH, to_write)
+        except OSError:
+            raise SettingsError("配置写入失败，请检查磁盘空间和用户目录权限。") from None
+        return _configured(to_write, secret)
+
+
+def _merge_provider_models(meta: Dict[str, Any], saved_models: List[Dict[str, str]], active_model: str) -> List[Dict[str, str]]:
+    merged: List[Dict[str, str]] = []
+    seen: set[str] = set()
+    for item in list(meta.get("models") or []) + list(saved_models):
+        mid = str(item.get("id") or "").strip()
+        if not mid or mid in seen:
+            continue
+        seen.add(mid)
+        merged.append({"id": mid, "label": str(item.get("label") or mid)})
+    if active_model and active_model not in seen:
+        merged.insert(0, {"id": active_model, "label": active_model})
+    return merged
+
+
+def _public_profiles(active_cfg: Dict[str, Any]) -> List[Dict[str, Any]]:
+    try:
+        disk = _disk()
+    except SettingsError:
+        disk = {}
+    profiles = _disk_profiles(disk)
+    active_provider = active_cfg.get("provider", DEFAULT_PROVIDER)
+    ordered_ids: List[str] = [active_provider]
+    for pid in profiles:
+        if pid not in ordered_ids:
+            ordered_ids.append(pid)
+    # Include any env-configured provider or local Ollama if ready so users can switch quickly.
+    for p in PROVIDERS:
+        pid = p["id"]
+        if pid in ordered_ids:
+            continue
+        if pid == "ollama" or _env_fallback_key(pid, _provider_url(pid)):
+            ordered_ids.append(pid)
+
+    result: List[Dict[str, Any]] = []
+    for pid in ordered_ids:
+        meta = get_provider_meta(pid)
+        if pid == active_provider:
+            cfg = active_cfg
+            saved_models = _sanitize_models_list(profiles.get(pid, {}).get("models"))
+        elif pid in profiles:
+            entry = {**profiles[pid], "provider": pid}
+            secret = _read_provider_secret(pid, entry, allow_legacy=False)
+            cfg = _configured(entry, secret)
+            saved_models = _sanitize_models_list(entry.get("models"))
+        else:
+            cfg = _configured({"provider": pid, "base_url": _provider_url(pid)}, "")
+            saved_models = []
+        result.append({
+            "provider": pid,
+            "label": meta["label"],
+            "short_label": meta["short_label"],
+            "api_format": cfg.get("api_format", meta["api_format"]),
+            "base_url": cfg.get("base_url", meta["base_url"]),
+            "model": cfg.get("model", meta["default_model"]),
+            "proxy_url": cfg.get("proxy_url", ""),
+            "timeout_sec": cfg.get("timeout_sec", 90),
+            "has_api_key": bool(cfg.get("api_key")),
+            "requires_api_key": not is_loopback_url(cfg.get("base_url", "")),
+            "is_ready": config_is_ready(cfg),
+            "api_key_masked": mask_api_key(cfg.get("api_key", "")),
+            "is_active": pid == active_provider,
+            "models": _merge_provider_models(meta, saved_models, cfg.get("model", "")),
+        })
+    return result
 
 
 def mask_api_key(api_key: str) -> str:
@@ -524,6 +756,8 @@ def config_is_ready(cfg: Dict[str, Any]) -> bool:
 def public_config(cfg: Dict[str, Any]) -> Dict[str, Any]:
     provider = cfg.get("provider", DEFAULT_PROVIDER)
     meta = get_provider_meta(provider)
+    saved_profiles = _public_profiles(cfg)
+    active_profile = next((p for p in saved_profiles if p["provider"] == provider), None)
     return {
         "version": VERSION,
         "provider": provider,
@@ -539,7 +773,8 @@ def public_config(cfg: Dict[str, Any]) -> Dict[str, Any]:
         "model": cfg.get("model", DEFAULT_MODEL),
         "proxy_url": cfg.get("proxy_url", ""),
         "timeout_sec": cfg.get("timeout_sec", 90),
-        "recommended_models": meta["models"],
+        "recommended_models": active_profile["models"] if active_profile else meta["models"],
+        "saved_profiles": saved_profiles,
         "providers": PROVIDERS,
         "api_formats": API_FORMATS,
     }

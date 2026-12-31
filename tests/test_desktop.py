@@ -126,6 +126,47 @@ class TestProfile(unittest.TestCase):
             store.write("")
         store._vault.delete_password.assert_called_once_with("Jennie-test", "APIKey")
 
+    def test_multi_provider_isolated_key_store_switching(self):
+        class MultiMemoryStore:
+            def __init__(self):
+                self.secrets = {}
+
+            def read(self):
+                return self.secrets.get("APIKey", "")
+
+            def write(self, secret):
+                if secret:
+                    self.secrets["APIKey"] = secret
+                else:
+                    self.secrets.pop("APIKey", None)
+
+            def read_provider(self, provider):
+                return self.secrets.get(f"APIKey:{provider}", "")
+
+            def write_provider(self, provider, secret):
+                if secret:
+                    self.secrets[f"APIKey:{provider}"] = secret
+                else:
+                    self.secrets.pop(f"APIKey:{provider}", None)
+
+        store = MultiMemoryStore()
+        config.use_desktop(store, self.root)
+        config.save_config({"provider": "deepseek", "api_key": "sk-deepseek-1111", "model": "deepseek-chat"})
+        config.save_config({"provider": "gemini", "api_key": "AIza-gemini-2222", "model": "gemini-2.5-pro"})
+        self.assertNotIn("api_key", config.CONFIG_PATH.read_text(encoding="utf-8"))
+        self.assertNotIn("sk-deepseek-1111", config.CONFIG_PATH.read_text(encoding="utf-8"))
+        self.assertNotIn("AIza-gemini-2222", config.CONFIG_PATH.read_text(encoding="utf-8"))
+
+        switched = config.switch_profile("deepseek", "deepseek-reasoner")
+        self.assertEqual(switched["provider"], "deepseek")
+        self.assertEqual(switched["model"], "deepseek-reasoner")
+        self.assertEqual(switched["api_key"], "sk-deepseek-1111")
+
+        back = config.switch_profile("gemini")
+        self.assertEqual(back["provider"], "gemini")
+        self.assertEqual(back["model"], "gemini-2.5-pro")
+        self.assertEqual(back["api_key"], "AIza-gemini-2222")
+
     def test_appearance_and_windows_profile(self):
         bridge = Bridge()
         self.assertEqual(bridge.appearance()["glass_opacity"], 42)

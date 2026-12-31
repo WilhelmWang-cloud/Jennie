@@ -264,8 +264,20 @@
     $("#btn-glass-control")?.setAttribute("aria-expanded", "false");
   }
 
-  function showDialog(dialog) {
+  function closeModelPopover() {
+    const popover = $("#model-popover");
+    if (!popover || popover.hidden) return;
+    popover.hidden = true;
+    $("#btn-status-pill")?.setAttribute("aria-expanded", "false");
+  }
+
+  function closePopovers() {
     closeGlassPopover();
+    closeModelPopover();
+  }
+
+  function showDialog(dialog) {
+    closePopovers();
     $("#global-banner").hidden = true;
     dialog.showModal();
     syncChrome();
@@ -413,6 +425,136 @@
     };
   }
 
+  function savedProfile(providerId) {
+    return (state.config?.saved_profiles || []).find(p => p.provider === providerId) || null;
+  }
+
+  function modelPopoverMessage(text = "", status = "") {
+    const el = $("#model-popover-msg");
+    if (!el) return;
+    el.textContent = text;
+    el.className = "hint" + (status ? " " + status : "");
+    el.hidden = !text;
+  }
+
+  function renderModelPopover() {
+    const cfg = state.config;
+    if (!cfg) return;
+    const ready = cfg.is_ready ?? cfg.has_api_key;
+    $("#model-popover-provider").textContent = cfg.provider_label || cfg.provider_short_label || "AI 模型";
+    const badge = $("#model-popover-status");
+    badge.textContent = ready ? "已就绪" : "需配置密钥";
+    badge.classList.toggle("ready", !!ready);
+
+    const models = cfg.recommended_models || [];
+    const list = $("#model-switcher-list");
+    list.replaceChildren();
+    const seen = new Set();
+    const items = [];
+    for (const m of models) {
+      if (!m?.id || seen.has(m.id)) continue;
+      seen.add(m.id);
+      items.push(m);
+    }
+    if (cfg.model && !seen.has(cfg.model)) {
+      items.unshift({ id: cfg.model, label: cfg.model });
+    }
+    for (const item of items) {
+      const active = item.id === cfg.model;
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "model-option";
+      btn.setAttribute("role", "option");
+      btn.setAttribute("aria-selected", String(active));
+      btn.dataset.switchModel = item.id;
+      const sub = item.label && item.label !== item.id ? `<small>${escapeHtml(item.id)}</small>` : "";
+      btn.innerHTML = `<span class="model-option-main"><strong>${escapeHtml(item.label || item.id)}</strong>${sub}</span>${icon("check")}`;
+      btn.onclick = () => quickSwitchModel(item.id);
+      list.appendChild(btn);
+    }
+    $("#popover-custom-model").value = "";
+
+    const profiles = (cfg.saved_profiles || []).filter(p => p.provider !== cfg.provider);
+    const section = $("#provider-switcher-section");
+    const plist = $("#provider-switcher-list");
+    plist.replaceChildren();
+    section.hidden = !profiles.length;
+    for (const prof of profiles) {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "provider-option";
+      btn.dataset.switchProvider = prof.provider;
+      const detail = prof.is_ready
+        ? `${prof.model || "默认模型"}${prof.api_key_masked ? " · " + prof.api_key_masked : " · 本机免密钥"}`
+        : "尚未配置密钥";
+      btn.innerHTML = `<span class="provider-option-main"><strong>${escapeHtml(prof.label)}</strong><small>${escapeHtml(detail)}</small></span>
+        <span class="provider-dot${prof.is_ready ? " ready" : ""}" aria-hidden="true"></span>`;
+      btn.onclick = () => quickSwitchProvider(prof);
+      plist.appendChild(btn);
+    }
+  }
+
+  async function quickSwitchModel(modelId) {
+    const target = String(modelId || "").trim();
+    if (!target || state.busy) return;
+    if (target === state.config?.model) {
+      closeModelPopover();
+      return;
+    }
+    try {
+      const payload = { model: target };
+      if (state.fetchedModelsFor === state.config?.provider && state.fetchedModels?.length) {
+        payload.models = state.fetchedModels;
+      }
+      const res = await api("/api/config", payload);
+      updateStatus(res.config);
+      closeModelPopover();
+      const label = (res.config.recommended_models || []).find(m => m.id === res.config.model)?.label || res.config.model;
+      toast(`已切换模型：${label}`);
+    } catch (err) {
+      modelPopoverMessage(err.message, "error");
+    }
+  }
+
+  async function quickSwitchProvider(prof) {
+    if (state.busy) return;
+    if (!prof.is_ready) {
+      closeModelPopover();
+      await openSettings(prof.provider);
+      return;
+    }
+    try {
+      const res = await api("/api/config/switch", { provider: prof.provider });
+      updateStatus(res.config);
+      closeModelPopover();
+      const label = (res.config.recommended_models || []).find(m => m.id === res.config.model)?.label || res.config.model;
+      toast(`已切换至 ${res.config.provider_short_label} · ${label}`);
+    } catch (err) {
+      modelPopoverMessage(err.message, "error");
+    }
+  }
+
+  async function popoverFetchModels() {
+    if (!state.config || state.busy) return;
+    const btn = $("#btn-popover-fetch-models");
+    btn.disabled = true;
+    modelPopoverMessage("正在拉取可用模型…");
+    try {
+      const res = await api("/api/models", { provider: state.config.provider });
+      if (!res.models?.length) throw new Error("未获取到可用的对话模型。");
+      state.fetchedModels = res.models;
+      state.fetchedModelsFor = state.config.provider;
+      const saved = await api("/api/config", { models: res.models });
+      updateStatus(saved.config);
+      renderModelPopover();
+      modelPopoverMessage(`已刷新 ${res.models.length} 个可用模型`, "ok");
+    } catch (err) {
+      modelPopoverMessage(err.message, "error");
+    } finally {
+      btn.disabled = false;
+    }
+  }
+
   function updateStatus(config) {
     state.config = config;
     const ready = config.is_ready ?? config.has_api_key;
@@ -422,7 +564,8 @@
     const short = innerWidth <= 560 || (innerWidth > 780 && innerWidth <= 920);
     $("#status-text").textContent = short ? (ready ? shortProvider : "配置") : (ready ? model : "配置 AI");
     const keyStatus = config.has_api_key ? "已配置密钥" : (config.requires_api_key ? "尚未配置 API Key" : "免密钥本地/自定义服务");
-    $("#btn-status-pill").title = `${config.provider_label || shortProvider} · ${model} · ${keyStatus}，点击设置`;
+    $("#btn-status-pill").title = `${config.provider_label || shortProvider} · ${model} · ${keyStatus}，点击切换模型`;
+    if (!$("#model-popover")?.hidden) renderModelPopover();
   }
 
   function renderModels(models, current) {
@@ -435,11 +578,12 @@
     custom.hidden = preset.value !== "__custom__";
   }
 
-  function updateKeyPlaceholder(meta, sameEndpoint) {
+  function updateKeyPlaceholder(meta, sameEndpoint, maskedKey = "") {
     const cfg = state.config;
     const input = $("#cfg-api-key");
-    if (sameEndpoint && cfg.has_api_key) {
-      input.placeholder = `已保存 ${cfg.api_key_masked}，留空继续使用`;
+    const masked = maskedKey || (sameEndpoint && cfg.has_api_key ? cfg.api_key_masked : "");
+    if (sameEndpoint && masked) {
+      input.placeholder = `已保存 ${masked}，留空继续使用`;
     } else {
       input.placeholder = meta.key_placeholder || "输入 API Key";
     }
@@ -493,25 +637,40 @@
 
   function handleProviderChange() {
     const meta = providerMeta($("#cfg-provider").value);
+    const saved = savedProfile(meta.id);
     const isSameAsSaved = meta.id === state.config?.provider;
     clearKeyInput();
-    $("#cfg-api-format").value = isSameAsSaved ? state.config.api_format : meta.api_format;
-    const nextUrl = isSameAsSaved ? (state.config.base_url || meta.base_url) : meta.base_url;
+    $("#cfg-api-format").value = saved ? saved.api_format : (isSameAsSaved ? state.config.api_format : meta.api_format);
+    const nextUrl = saved ? (saved.base_url || meta.base_url) : (isSameAsSaved ? (state.config.base_url || meta.base_url) : meta.base_url);
     $("#cfg-base-url").value = nextUrl || "";
     $("#cfg-base-url").placeholder = meta.base_url || "https://api.example.com/v1";
-    const nextModel = isSameAsSaved ? state.config.model : meta.default_model;
-    renderModels(meta.models || [], nextModel);
-    updateKeyPlaceholder(meta, isSameAsSaved && nextUrl === state.config?.base_url);
+    const nextModel = saved ? (saved.model || meta.default_model) : (isSameAsSaved ? state.config.model : meta.default_model);
+    const models = saved?.models?.length ? saved.models : (meta.models || []);
+    renderModels(models, nextModel);
+    const savedUrl = (saved?.base_url || (isSameAsSaved ? state.config?.base_url : "") || "").replace(/\/+$/, "");
+    const hasSavedKey = !!(saved ? saved.has_api_key : (isSameAsSaved && state.config?.has_api_key));
+    const masked = saved ? saved.api_key_masked : state.config?.api_key_masked;
+    updateKeyPlaceholder(meta, hasSavedKey && (nextUrl || "").replace(/\/+$/, "") === savedUrl, masked);
+    if (saved) {
+      $("#cfg-proxy-url").value = saved.proxy_url || "";
+      $("#cfg-timeout").value = saved.timeout_sec || 90;
+    }
+    $("#btn-remove-key").hidden = !hasSavedKey;
     if (meta.id === "custom") $("#cfg-advanced").open = true;
     $settings.dataset.edited = "true";
+    $settings._fetchedModels = null;
     $("#test-conn-result").hidden = true;
   }
 
-  async function openSettings() {
+  async function openSettings(preselectProvider = "") {
     if (state.busy || $("dialog[open]")) return;
     try {
       if (!state.config) updateStatus((await api("/api/config")).config);
       populateSettings();
+      if (preselectProvider && preselectProvider !== state.config.provider) {
+        $("#cfg-provider").value = preselectProvider;
+        handleProviderChange();
+      }
       settingsPage("connection");
       showDialog($settings);
       if (!state.config.is_ready && state.config.requires_api_key) $("#cfg-api-key").focus();
@@ -556,7 +715,9 @@
     try {
       if (action === "save") {
         if (!$("#connection-panel").hidden || $settings.dataset.edited === "true") {
-          const cfg = await api("/api/config", connectionPayload(true));
+          const payload = connectionPayload(true);
+          if ($settings._fetchedModels?.length) payload.models = $settings._fetchedModels;
+          const cfg = await api("/api/config", payload);
           updateStatus(cfg.config);
         }
         await saveAppearance();
@@ -587,6 +748,7 @@
         if (!res.models?.length) throw new Error("没有找到支持文本生成的模型。");
         const current = payload.model;
         renderModels(res.models, res.models.some(m => m.id === current) ? current : res.models[0].id);
+        $settings._fetchedModels = res.models;
         $settings.dataset.edited = "true";
         settingsMessage(`已获取 ${res.models.length} 个模型。请确认所选模型后保存。`, "ok");
       }
@@ -1116,7 +1278,35 @@
     $("#loading-overlay").oncancel = e => e.preventDefault();
     $("#btn-new-task").onclick = () => newTask();
     $("#btn-history").onclick = openHistory;
-    $("#btn-status-pill").onclick = $("#btn-settings").onclick = openSettings;
+    $("#btn-settings").onclick = () => openSettings();
+    $("#btn-status-pill").onclick = async e => {
+      e.stopPropagation();
+      if (state.busy || $("dialog[open]")) return;
+      closeGlassPopover();
+      const popover = $("#model-popover");
+      const open = popover.hidden;
+      if (open) {
+        try {
+          if (!state.config) updateStatus((await api("/api/config")).config);
+          modelPopoverMessage();
+          renderModelPopover();
+        } catch (err) {
+          errorMessage(err.message);
+          return;
+        }
+      }
+      popover.hidden = !open;
+      e.currentTarget.setAttribute("aria-expanded", String(open));
+    };
+    $("#btn-popover-fetch-models").onclick = popoverFetchModels;
+    $("#popover-custom-model-form").onsubmit = e => {
+      e.preventDefault();
+      quickSwitchModel($("#popover-custom-model").value);
+    };
+    $("#btn-manage-models").onclick = () => {
+      closeModelPopover();
+      openSettings();
+    };
     $("#banner-close-btn").onclick = () => { $("#global-banner").hidden = true; };
     for (const b of $$(".step-item")) b.onclick = () => goToStep(Number(b.dataset.step));
     $task.oninput = $type.onchange = $target.onchange = () => {
@@ -1207,6 +1397,7 @@
     }
     $("#btn-glass-control").onclick = e => {
       e.stopPropagation();
+      closeModelPopover();
       const popover = $("#glass-popover");
       const open = popover.hidden;
       popover.hidden = !open;
@@ -1234,12 +1425,17 @@
       };
     }
     document.addEventListener("pointerdown", e => {
-      const popover = $("#glass-popover");
-      if (!popover || popover.hidden) return;
-      if (!popover.contains(e.target) && !$("#btn-glass-control").contains(e.target)) closeGlassPopover();
+      const glassPop = $("#glass-popover");
+      if (glassPop && !glassPop.hidden && !glassPop.contains(e.target) && !$("#btn-glass-control").contains(e.target)) {
+        closeGlassPopover();
+      }
+      const modelPop = $("#model-popover");
+      if (modelPop && !modelPop.hidden && !modelPop.contains(e.target) && !$("#btn-status-pill").contains(e.target)) {
+        closeModelPopover();
+      }
     });
     window.addEventListener("keydown", e => {
-      if (e.key === "Escape") closeGlassPopover();
+      if (e.key === "Escape") closePopovers();
     });
     $settings.addEventListener("close", () => {
       settingsAction.serial++;
