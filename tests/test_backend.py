@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import http.client
 import io
 import json
+import ssl
 import tempfile
 import unittest
 from pathlib import Path
@@ -18,6 +20,7 @@ from backend.ai_client import (
     _build_gemini_endpoint,
     _build_openai_endpoint,
     _build_openai_models_endpoint,
+    _resolve_proxies,
     generate_json,
     list_available_models,
     parse_json_payload,
@@ -252,6 +255,24 @@ class TestAIClientAndPrompts(unittest.TestCase):
                 user_prompt="Ping",
             )
             self.assertTrue(res["data"]["local"])
+
+    def test_proxy_resolution_bypasses_loopback_and_filters_socks(self) -> None:
+        self.assertEqual(
+            _resolve_proxies("http://127.0.0.1:7890", "http://127.0.0.1:11434/v1/models"),
+            {},
+        )
+        with mock.patch(
+            "urllib.request.getproxies",
+            return_value={
+                "http": "http://127.0.0.1:7890",
+                "https": "socks5://127.0.0.1:7891",
+                "socks": "socks5://127.0.0.1:7891",
+            },
+        ):
+            self.assertEqual(
+                _resolve_proxies("", "https://generativelanguage.googleapis.com/v1beta/models"),
+                {"http": "http://127.0.0.1:7890"},
+            )
 
     def test_prompt_builders(self) -> None:
         qa_text = format_qa_block(
@@ -568,6 +589,36 @@ class TestDispatcherEndToEnd(unittest.TestCase):
 
         st, _, hist_after = _dispatch_request("/api/history")
         self.assertEqual(len(hist_after["items"]), 0)
+
+    def test_network_ssl_and_disconnect_errors_are_not_mislabeled_as_disk_io(self) -> None:
+        class _RaisingOpener:
+            def __init__(self, exc: Exception) -> None:
+                self._exc = exc
+
+            def open(self, req: Any, timeout: int = 90) -> Any:
+                raise self._exc
+
+        for exc, expected_phrase in (
+            (ssl.SSLEOFError("EOF occurred in violation of protocol"), "HTTPS/TLS"),
+            (http.client.RemoteDisconnected("Remote end closed connection"), "网络连接被中断"),
+            (ConnectionResetError(54, "Connection reset by peer"), "网络连接被中断"),
+        ):
+            with mock.patch("backend.ai_client._build_opener", return_value=_RaisingOpener(exc)):
+                status, _, data = _dispatch_request(
+                    "/api/models",
+                    method="POST",
+                    payload={
+                        "provider": "gemini",
+                        "api_format": "gemini",
+                        "base_url": "https://generativelanguage.googleapis.com",
+                        "api_key": "AIzaSyFakeKey9999",
+                    },
+                )
+                self.assertEqual(status, 503)
+                self.assertFalse(data["ok"])
+                self.assertIn(expected_phrase, data["error"])
+                self.assertNotIn("本地文件读写失败", data["error"])
+                self.assertNotIn("AIzaSyFakeKey9999", data["error"])
 
 
 if __name__ == "__main__":

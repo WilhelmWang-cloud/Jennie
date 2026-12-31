@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import http.client
 import json
+import os
 import re
 import socket
 import ssl
@@ -37,19 +39,46 @@ class _NoRedirect(urllib.request.HTTPRedirectHandler):
         return None
 
 
-def _build_opener(proxy_url: str = "") -> urllib.request.OpenerDirector:
-    handlers: List[Any] = [_NoRedirect()]
+def _sanitize_error(text: str, api_key: str = "") -> str:
+    cleaned = str(text or "").strip()
+    if api_key:
+        cleaned = cleaned.replace(api_key, "[已隐藏]")
+    return cleaned[:240]
+
+
+def _resolve_proxies(proxy_url: str, target_url: str = "") -> Optional[Dict[str, str]]:
+    if target_url and _is_loopback(target_url):
+        # Never route local loopback services (e.g. Ollama) through an HTTP proxy.
+        return {}
     if proxy_url:
-        handlers.append(
-            urllib.request.ProxyHandler({"http": proxy_url, "https": proxy_url})
-        )
-    else:
-        handlers.append(urllib.request.ProxyHandler())
+        return {"http": proxy_url, "https": proxy_url}
+    # Filter OS/env proxies so unsupported schemes (e.g. socks5:// on macOS) cannot crash urllib.
+    try:
+        system_proxies = urllib.request.getproxies()
+    except Exception:
+        return {}
+    filtered: Dict[str, str] = {}
+    for scheme in ("http", "https"):
+        candidate = str(system_proxies.get(scheme) or "").strip()
+        if candidate.lower().startswith(("http://", "https://")):
+            filtered[scheme] = candidate
+    return filtered
+
+
+def _build_opener(proxy_url: str = "", target_url: str = "") -> urllib.request.OpenerDirector:
+    handlers: List[Any] = [_NoRedirect()]
+    proxies = _resolve_proxies(proxy_url, target_url)
+    handlers.append(urllib.request.ProxyHandler(proxies))
 
     ssl_context = ssl.create_default_context()
     if getattr(sys, "frozen", False):
-        import certifi
-        ssl_context.load_verify_locations(cafile=certifi.where())
+        try:
+            import certifi
+            cafile = certifi.where()
+            if cafile and os.path.isfile(cafile):
+                ssl_context.load_verify_locations(cafile=cafile)
+        except Exception:
+            pass
     handlers.append(urllib.request.HTTPSHandler(context=ssl_context))
     return urllib.request.build_opener(*handlers)
 
@@ -139,15 +168,17 @@ def _send_json_request(
         req_headers.setdefault("Content-Type", "application/json; charset=utf-8")
 
     req = urllib.request.Request(url=url, data=encoded, method=method, headers=req_headers)
-    opener = _build_opener(proxy_url)
 
     try:
+        opener = _build_opener(proxy_url, url)
         with opener.open(req, timeout=timeout_sec) as resp:
             resp_bytes = resp.read()
             payload = json.loads(resp_bytes.decode("utf-8"))
             if not isinstance(payload, dict):
                 raise AIAPIError(f"{provider_label} 返回了意料之外的数据格式，请检查 API 地址。", 502)
             return payload
+    except AIAPIError:
+        raise
     except urllib.error.HTTPError as exc:
         err_body = ""
         try:
@@ -158,19 +189,40 @@ def _send_json_request(
             pass
         friendly = _friendly_http_error(exc.code, err_body, provider_label)
         raise AIAPIError(friendly, status_code=exc.code, detail=err_body[:600]) from exc
-    except urllib.error.URLError as exc:
-        reason = str(exc.reason)
+    except (TimeoutError, socket.timeout) as exc:
         raise AIAPIError(
-            f"无法连接到 {provider_label}（{reason}）。请检查 API 地址、网络连接，或在高级设置中配置本地代理。",
+            f"请求 {provider_label} 超时（>{timeout_sec}s）。建议重试、调大超时时间或检查代理节点。",
+            status_code=504,
+        ) from exc
+    except ssl.SSLError as exc:
+        reason = _sanitize_error(str(exc), api_key)
+        raise AIAPIError(
+            f"与 {provider_label} 建立 HTTPS/TLS 连接失败（{reason}）。如使用代理，请确认代理运行正常且在高级设置中填写 HTTP 代理地址（如 http://127.0.0.1:7890），或更换节点后重试。",
             status_code=503,
             detail=reason,
         ) from exc
-    except (TimeoutError, socket.timeout) as exc:
+    except (http.client.RemoteDisconnected, ConnectionResetError, BrokenPipeError, ConnectionAbortedError) as exc:
+        reason = _sanitize_error(str(exc) or exc.__class__.__name__, api_key)
         raise AIAPIError(
-            f"请求 {provider_label} 超时（>{timeout_sec}s）。建议重试、调大超时时间或切换到更快的模型。",
-            status_code=504,
+            f"与 {provider_label} 的网络连接被中断（{reason}）。通常由代理节点断开或网络波动引起，请在高级设置中检查 HTTP 代理地址或更换节点后重试。",
+            status_code=503,
+            detail=reason,
         ) from exc
-    except json.JSONDecodeError as exc:
+    except urllib.error.URLError as exc:
+        reason = _sanitize_error(str(exc.reason), api_key)
+        raise AIAPIError(
+            f"无法连接到 {provider_label}（{reason}）。请检查 API 地址、网络连接，或在高级设置中配置本地 HTTP 代理。",
+            status_code=503,
+            detail=reason,
+        ) from exc
+    except (http.client.HTTPException, OSError) as exc:
+        reason = _sanitize_error(str(exc) or exc.__class__.__name__, api_key)
+        raise AIAPIError(
+            f"连接 {provider_label} 时发生网络异常（{reason}）。请检查 API 地址、网络连接或本地 HTTP 代理配置。",
+            status_code=503,
+            detail=reason,
+        ) from exc
+    except (json.JSONDecodeError, UnicodeDecodeError) as exc:
         raise AIAPIError(
             f"{provider_label} 返回了非 JSON 响应，请检查 API 地址与接口协议是否匹配。",
             status_code=502,
