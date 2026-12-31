@@ -203,6 +203,7 @@
   const mediaDark = matchMedia("(prefers-color-scheme: dark)");
   const reduceTransparency = matchMedia("(prefers-reduced-transparency: reduce)");
   const highContrast = matchMedia("(prefers-contrast: more)");
+  const forcedColors = matchMedia("(forced-colors: active)");
   const $task = $("#input-raw-task");
   const $type = $("#select-task-type");
   const $target = $("#select-codex-target");
@@ -284,7 +285,8 @@
     if (!desktop || !window.pywebview?.api?.set_chrome) return;
     const useNative = state.nativeGlass && !root.hasAttribute("data-opaque") && innerWidth > 780;
     root.dataset.glass = useNative ? "native" : "web";
-    bridge().set_chrome(root.dataset.theme || "system", useNative && !$("dialog[open]")).catch(() => {
+    const theme = mac ? root.dataset.theme : (forcedColors.matches ? "system" : root.dataset.mode);
+    bridge().set_chrome(theme || "system", useNative && !$("dialog[open]")).catch(() => {
       root.dataset.glass = "web";
     });
   }
@@ -292,7 +294,7 @@
   function applyAppearance({theme, opaque}) {
     root.dataset.theme = theme;
     root.dataset.mode = theme === "system" ? (mediaDark.matches ? "dark" : "light") : theme;
-    root.toggleAttribute("data-opaque", opaque || reduceTransparency.matches || highContrast.matches);
+    root.toggleAttribute("data-opaque", opaque || reduceTransparency.matches || highContrast.matches || forcedColors.matches);
     syncChrome();
   }
 
@@ -376,6 +378,14 @@
     $(".dialog-scroll", $settings).scrollTop = 0;
   }
 
+  function clearKeyInput() {
+    const input = $("#cfg-api-key");
+    input.type = "password";
+    input.value = "";
+    $("#btn-toggle-key").title = "显示新输入的密钥";
+    $("#btn-toggle-key").setAttribute("aria-label", $("#btn-toggle-key").title);
+  }
+
   function populateSettings() {
     const cfg = state.config;
     const providerSel = $("#cfg-provider");
@@ -386,12 +396,8 @@
     formatSel.value = cfg.api_format || "gemini";
 
     const meta = providerMeta(providerSel.value);
-    const input = $("#cfg-api-key");
-    input.type = "password";
-    input.value = "";
+    clearKeyInput();
     updateKeyPlaceholder(meta, true);
-    $("#btn-toggle-key").title = "显示新输入的密钥";
-    $("#btn-toggle-key").setAttribute("aria-label", $("#btn-toggle-key").title);
     $("#btn-remove-key").hidden = !cfg.has_api_key;
     $("#btn-import").hidden = !desktop;
     $("#cfg-key-hint").textContent = cfg.key_storage === "system"
@@ -410,8 +416,9 @@
 
   function handleProviderChange() {
     const meta = providerMeta($("#cfg-provider").value);
-    $("#cfg-api-format").value = meta.api_format;
     const isSameAsSaved = meta.id === state.config?.provider;
+    clearKeyInput();
+    $("#cfg-api-format").value = isSameAsSaved ? state.config.api_format : meta.api_format;
     const nextUrl = isSameAsSaved ? (state.config.base_url || meta.base_url) : meta.base_url;
     $("#cfg-base-url").value = nextUrl || "";
     $("#cfg-base-url").placeholder = meta.base_url || "https://api.example.com/v1";
@@ -534,7 +541,8 @@
       if (active) b.setAttribute("aria-current", "step");
       else b.removeAttribute("aria-current");
       b.classList.toggle("complete", done);
-      b.disabled = !active && n !== 1 && (!unchanged || !(n === 2 ? state.analysis : state.result));
+      const available = n === 2 ? state.analysis : state.result && state.resultAnswers === JSON.stringify(state.answers);
+      b.disabled = !active && n !== 1 && (!unchanged || !available);
       $(".number", b).innerHTML = done ? icon("check") : String(n);
     });
   }
@@ -637,6 +645,7 @@
     state.dirty = true;
     $("#followup-ready-banner").hidden = true;
     updateProgress();
+    updateSteps();
   }
 
   function updateProgress() {
@@ -730,6 +739,7 @@
         const first = state.answers.length;
         state.analysis.questions.push(...followup.questions);
         state.answers.push(...followup.questions.map(() => ({selected: [], custom: ""})));
+        answersChanged();
         banner.hidden = true;
         renderQuestions();
         requestAnimationFrame(() => $$(".question")[first].scrollIntoView({block:"start"}));
@@ -750,8 +760,9 @@
     state.snapshot = JSON.stringify(task());
     state.historyId = res.history_id;
     state.result = res.result;
+    state.resultAnswers = JSON.stringify(state.answers);
     state.promptSaved = res.result.codex_prompt_markdown;
-    state.dirty = false;
+    state.dirty = !state.historyId;
     $("#input-refine").value = "";
     renderResult();
     goToStep(3);
@@ -760,7 +771,7 @@
 
   async function handleGenerate(skip = false) {
     if (state.busy || !readyToSend()) return;
-    if (state.result && state.result.codex_prompt_markdown !== state.promptSaved
+    if (state.result && (!state.historyId || state.result.codex_prompt_markdown !== state.promptSaved)
         && !await confirmAction("重新生成提示词？", "当前未保存的英文编辑会被替换。", "重新生成")) return;
     showLoading("正在编织提示词…", "Jennie 正在整理英文指令、中文摘要和验收方式");
     try {
@@ -858,7 +869,8 @@
     const text = state.result.codex_prompt_markdown;
     if (!text.trim()) return;
     try {
-      await navigator.clipboard.writeText(text);
+      const copied = root.dataset.platform === "win32" && await bridge().copy_text(text);
+      if (!copied) await navigator.clipboard.writeText(text);
     } catch {
       const ta = document.createElement("textarea");
       ta.className = "sr-only";
@@ -1070,7 +1082,7 @@
     for (const b of $$("[data-view]")) b.onclick = () => view(b.dataset.view);
     $raw.oninput = () => {
       state.result.codex_prompt_markdown = $raw.value;
-      state.dirty = $raw.value !== state.promptSaved;
+      state.dirty = !state.historyId || $raw.value !== state.promptSaved;
       updateEdit();
     };
     $("#btn-save-edit").onclick = saveEdit;
@@ -1083,7 +1095,7 @@
     $("#cfg-provider").onchange = handleProviderChange;
     $("#cfg-base-url").oninput = () => {
       const meta = providerMeta($("#cfg-provider").value);
-      updateKeyPlaceholder(meta, $("#cfg-base-url").value.trim().replace(/\/+$/, "") === (state.config?.base_url || "").replace(/\/+$/, ""));
+      updateKeyPlaceholder(meta, meta.id === state.config?.provider && $("#cfg-base-url").value.trim().replace(/\/+$/, "") === (state.config?.base_url || "").replace(/\/+$/, ""));
     };
     $("#cfg-model-preset").onchange = e => {
       const custom = $("#cfg-model-custom");
@@ -1116,7 +1128,7 @@
       $$("button", $settings).forEach(b => { b.disabled = false; });
       applyAppearance(state.prefs);
     });
-    for (const media of [mediaDark, reduceTransparency, highContrast]) {
+    for (const media of [mediaDark, reduceTransparency, highContrast, forcedColors]) {
       media.addEventListener("change", () => applyAppearance($settings.open ? readPreferences() : state.prefs));
     }
     matchMedia("(min-width: 781px)").addEventListener("change", syncChrome);

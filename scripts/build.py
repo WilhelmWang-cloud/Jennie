@@ -43,10 +43,26 @@ def package_windows(bundle: Path) -> None:
         raise SystemExit("The Windows installer currently targets x64.")
     label = f"{APP_NAME}-{VERSION}-Windows-x64"
     shutil.make_archive(str(OUTPUT / (label + "-portable")), "zip", root_dir=DIST, base_dir=bundle.name)
-    compiler = shutil.which("ISCC") or Path(os.environ["ProgramFiles(x86)"]) / "Inno Setup 6" / "ISCC.exe"
-    if not Path(compiler).is_file():
-        raise SystemExit("Install Inno Setup 6 to build the installer. The portable ZIP is ready.")
-    run(str(compiler), f"/DAppVersion={VERSION}", f"/DOutputName={label}-Setup", str(ROOT / "scripts" / "windows.iss"))
+    from PyInstaller.building.icon import normalize_icon_type
+    from backend.windows import APP_ID
+
+    icon = normalize_icon_type(str(ROOT / "assets" / "Jennie.png"), ("ico",), "ico", str(ROOT / "build"))
+    compiler = shutil.which("ISCC")
+    if not compiler:
+        for prefix in ("ProgramFiles(x86)", "ProgramFiles", "LOCALAPPDATA"):
+            base = Path(os.environ.get(prefix, "."))
+            if prefix == "LOCALAPPDATA":
+                base /= "Programs"
+            for name in ("Inno Setup 6", "Inno Setup 7"):
+                if (base / name / "ISCC.exe").is_file():
+                    compiler = str(base / name / "ISCC.exe")
+                    break
+            if compiler:
+                break
+    if not compiler:
+        raise SystemExit("Install Inno Setup 6.7 or later to build the installer. The portable ZIP is ready.")
+    run(compiler, f"/DAppVersion={VERSION}", f"/DOutputName={label}-Setup",
+        f"/DAppIcon={icon}", f"/DAppUserModelID={APP_ID}", str(ROOT / "scripts" / "windows.iss"))
 
 
 def main() -> None:

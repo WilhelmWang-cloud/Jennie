@@ -1,0 +1,72 @@
+name: Desktop
+
+on:
+  push:
+    branches: [main, 'release/**']
+    paths-ignore:
+      - '**.md'
+      - 'docs/**'
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  PYTHONUTF8: '1'
+  PYTHONUNBUFFERED: '1'
+
+jobs:
+  build:
+    name: ${{ matrix.label }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { label: Windows-x64, os: windows-2025, arch: x64 }
+          - { label: macOS-arm64, os: macos-15, arch: arm64 }
+          - { label: macOS-x64, os: macos-15-intel, arch: x64 }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+          architecture: ${{ matrix.arch }}
+      - name: Install build dependencies
+        run: |
+          python -m pip install -r requirements-build.txt
+          python -m pip check
+      - name: Prepare Inno Setup and WebView2
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: ./scripts/windows-build-tools.ps1
+      - name: Check JavaScript and run offline tests
+        run: |
+          node --check web/app.js
+          python -m unittest discover -s tests -v
+      - name: Package and exercise the native application
+        run: python scripts/build.py
+      - name: Test ZIP, install, launch and uninstall in a Unicode path
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: ./scripts/test-windows.ps1
+      - name: Verify Mac architecture
+        if: runner.os == 'macOS'
+        run: |
+          lipo -verify_arch "$(uname -m)" dist/Jennie.app/Contents/MacOS/Jennie
+          test -s release/Jennie-*-${{ matrix.label }}.dmg
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: Jennie-${{ matrix.label }}
+          path: |
+            release/*.dmg
+            release/*-Setup.exe
+            release/*-portable.zip
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 10

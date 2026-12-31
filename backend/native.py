@@ -15,18 +15,17 @@ from .files import write_json, write_private
 from .service import MAX_REQUEST_BYTES, Service
 
 APP_NAME = "Jennie"
-VERSION = "1.1.0"
+VERSION = "1.2.0"
 WEB_DIR = config.BASE_DIR / "web"
 
-_LEGACY_KEYRING_SERVICE = "PromptGlass"
-_LEGACY_KEYRING_ACCOUNT = "Gemini"
 _KEYRING_ACCOUNT = "APIKey"
 
 
 class SystemKeyStore:
     """Use the native backend explicitly. Never silently fall back to plaintext."""
 
-    def __init__(self) -> None:
+    def __init__(self, service: str = APP_NAME) -> None:
+        self._service = service
         if sys.platform == "darwin":
             from keyring.backends.macOS import Keyring
             self._vault = Keyring()
@@ -39,26 +38,16 @@ class SystemKeyStore:
 
     def read(self) -> str:
         try:
-            current = self._vault.get_password(APP_NAME, _KEYRING_ACCOUNT)
-            if current:
-                return current
-            return self._vault.get_password(_LEGACY_KEYRING_SERVICE, _LEGACY_KEYRING_ACCOUNT) or ""
+            return self._vault.get_password(self._service, _KEYRING_ACCOUNT) or ""
         except Exception:
             raise config.SettingsError("系统凭据存储无法读取，请解锁钥匙串或凭据管理器后重试。") from None
 
     def write(self, secret: str) -> None:
         try:
             if secret:
-                self._vault.set_password(APP_NAME, _KEYRING_ACCOUNT, secret)
-            else:
-                try:
-                    self._vault.delete_password(APP_NAME, _KEYRING_ACCOUNT)
-                except Exception:
-                    pass
-                try:
-                    self._vault.delete_password(_LEGACY_KEYRING_SERVICE, _LEGACY_KEYRING_ACCOUNT)
-                except Exception:
-                    pass
+                self._vault.set_password(self._service, _KEYRING_ACCOUNT, secret)
+            elif self.read():
+                self._vault.delete_password(self._service, _KEYRING_ACCOUNT)
         except Exception:
             raise config.SettingsError("系统无法更新密钥，已取消保存。请检查凭据存储权限。") from None
 
@@ -110,6 +99,7 @@ class Bridge:
         self._service = Service()
         self._window = None
         self._glass = None
+        self._hwnd = None
 
     def request(self, method: str, path: str, body: dict) -> dict:
         if len(json.dumps(body, ensure_ascii=False).encode("utf-8")) > MAX_REQUEST_BYTES:
@@ -137,6 +127,15 @@ class Bridge:
                 if self._glass:
                     self._glass.setHidden_(not visible)
             AppHelper.callAfter(apply)
+        elif sys.platform == "win32":
+            from .windows import set_chrome
+            set_chrome(self._hwnd, theme)
+
+    def copy_text(self, content: str) -> bool:
+        if sys.platform != "win32" or not isinstance(content, str) or not 0 < len(content) <= MAX_REQUEST_BYTES:
+            return False
+        from .windows import copy_text
+        return copy_text(self._window, content)
 
     def export_file(self, filename: str, content: str) -> dict:
         from webview import FileDialog

@@ -3,15 +3,47 @@
 
 from __future__ import annotations
 
+import os
 import sys
 import tempfile
+import time
 from pathlib import Path
 
 from backend import config
 from backend.native import APP_NAME, Bridge, SystemKeyStore, desktop_html, read_appearance
 
 
+def _smoke_flow(window, bridge) -> None:
+    """Exercise both directions of the native bridge without calling a model."""
+    from backend.storage import list_history
+
+    def expect(expression, exit_code):
+        for _ in range(100):
+            if window.evaluate_js(expression):
+                return
+            time.sleep(0.1)
+        raise SystemExit(exit_code)
+
+    if sys.platform == "win32" and not bridge._hwnd:
+        raise SystemExit(3)
+    expect("document.documentElement.dataset.ready === 'true'", 4)
+    window.evaluate_js("""
+        document.getElementById('input-raw-task').value = '跨平台自检';
+        document.getElementById('btn-analyze').click();
+    """)
+    expect("!document.getElementById('stage-2').hidden && !document.querySelector('dialog[open]')", 5)
+    window.evaluate_js("document.getElementById('btn-generate').click()")
+    expect("""!document.getElementById('stage-3').hidden &&
+        document.getElementById('prompt-view-raw').value === 'Jennie smoke test'""", 6)
+    if len(list_history()) != 1 or list_history()[0]["raw_task_preview"] != "跨平台自检":
+        raise SystemExit(7)
+
+
 def run(smoke_test=False):
+    if sys.platform == "win32":
+        from backend import windows
+        windows.prepare_process(smoke_test)
+
     import webview
 
     gui = "cocoa" if sys.platform == "darwin" else "edgechromium"
@@ -35,34 +67,37 @@ def run(smoke_test=False):
     if sys.platform == "darwin":
         window.events.before_show += macos.prepare_window
         window.events.before_load += lambda: macos.install_toolbar(bridge)
-    else:
+    elif sys.platform == "win32":
         def check_runtime(renderer):
             if renderer != "edgechromium":
-                import ctypes
-                ctypes.windll.user32.MessageBoxW(
-                    0, "请安装 Microsoft Edge WebView2 Runtime 后重新打开 Jennie。", APP_NAME, 16
-                )
+                windows.runtime_error(smoke_test)
                 return False
-        window.events.initialized += check_runtime
 
-    passed = []
+        window.events.initialized += check_runtime
+        window.events.before_show += lambda: windows.prepare_window(window, bridge, smoke_test)
+
+    failure = 8
 
     def verify():
-        import time
+        nonlocal failure
         try:
-            for _ in range(80):
-                if window.evaluate_js("document.documentElement.dataset.ready === 'true'"):
-                    passed.append(True)
-                    return
-                time.sleep(0.1)
+            _smoke_flow(window, bridge)
+            failure = 0
+        except SystemExit as exc:
+            failure = exc.code
         finally:
             window.destroy()
 
     if smoke_test:
+        bridge._service.gemini_generate_fn = lambda **kwargs: {
+            "data": {"questions": [{"question": "验证什么？", "type": "text"}],
+                     "codex_prompt_markdown": "Jennie smoke test"},
+            "model": "offline-test", "usage": {},
+        }
         window.events.loaded += verify
     webview.start(gui=gui, localization=localization, private_mode=True)
-    if smoke_test and not passed:
-        raise RuntimeError("桌面界面未能初始化。")
+    if smoke_test and failure:
+        raise SystemExit(failure)
 
 
 def main() -> None:
@@ -72,10 +107,16 @@ def main() -> None:
                 return ""
 
             def write(self, secret):
-                raise AssertionError("Unexpected write during smoke test")
+                raise AssertionError("Unexpected credential write during smoke test")
 
+        # Ignore inherited settings and never use a person's actual key or history.
+        for name in list(os.environ):
+            if name.startswith(("AI_", "GEMINI_", "ANTHROPIC_", "OPENAI_")):
+                del os.environ[name]
         with tempfile.TemporaryDirectory() as tmp:
             config.use_desktop(EmptyStore(), Path(tmp))
+            config.save_config({"provider": "ollama", "base_url": "http://127.0.0.1:11434/v1",
+                                "model": "offline-test"})
             run(smoke_test=True)
     else:
         config.use_desktop(SystemKeyStore())

@@ -1,0 +1,141 @@
+"""Offline regression checks for both desktop hosts."""
+
+import json
+import os
+import sys
+import tempfile
+import unittest
+import uuid
+from pathlib import Path
+from unittest.mock import MagicMock, patch
+
+from backend import config, windows
+from backend.native import Bridge, SystemKeyStore, desktop_html
+
+
+class MemoryStore:
+    def __init__(self):
+        self.secret = ""
+
+    def read(self):
+        return self.secret
+
+    def write(self, secret):
+        self.secret = secret
+
+
+class TestProfile(unittest.TestCase):
+    def setUp(self):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.store = MemoryStore()
+        self.root = Path(directory.name) / "含 空格"
+        for context in (patch.dict(os.environ, {}, clear=True), patch.multiple(
+                config, DATA_DIR=config.DATA_DIR, CONFIG_PATH=config.CONFIG_PATH, _key_store=None)):
+            context.start()
+            self.addCleanup(context.stop)
+        config.use_desktop(self.store, self.root)
+
+    def test_private_key_and_rollback(self):
+        config.save_config({"api_key": "first-fake-secret"})
+        self.assertNotIn("api_key", config.CONFIG_PATH.read_text(encoding="utf-8"))
+        self.assertNotIn("first-fake-secret", json.dumps(Bridge().request("GET", "/api/config", {})))
+        with patch("backend.config.write_json", side_effect=OSError), self.assertRaises(config.SettingsError):
+            config.save_config({"api_key": "second-fake-secret"})
+        self.assertEqual(self.store.secret, "first-fake-secret")
+        config.save_config({"clear_api_key": True})
+        self.assertEqual(self.store.secret, "")
+
+    def test_env_credentials_keep_their_destination(self):
+        os.environ.update(AI_PROVIDER="openai", AI_API_KEY="env-only", OPENAI_BASE_URL="https://cloud.example/v1",
+                          GEMINI_BASE_URL="https://gemini.example", GEMINI_API_KEY="gemini-only")
+        cfg = config.load_config()
+        self.assertEqual(cfg["base_url"], "https://cloud.example/v1")
+        self.assertEqual(cfg["api_key"], "env-only")
+        config.save_config({"provider": "ollama"})
+        local = config.load_config()
+        self.assertEqual(local["api_key"], "")
+        self.assertEqual(local["base_url"], "http://127.0.0.1:11434/v1")
+        self.assertTrue(config.config_is_ready(local))
+        self.assertEqual(self.store.secret, "")
+        self.assertNotIn("env-only", config.CONFIG_PATH.read_text(encoding="utf-8"))
+
+    def test_custom_remote_needs_a_key(self):
+        cfg = config.save_config({"provider": "custom", "base_url": "https://example.org/v1", "model": "a"})
+        self.assertFalse(config.config_is_ready(cfg))
+        self.assertTrue(config.public_config(cfg)["requires_api_key"])
+        self.assertTrue(config.config_is_ready(config.save_config({"base_url": "http://[::1]:1234/v1"})))
+        with self.assertRaises(config.SettingsError):
+            config.save_config({"base_url": "http://example.org"})
+
+    def test_provider_is_not_guessed_from_query_or_substring(self):
+        self.assertEqual(config.infer_provider("https://api.openai.com.example/v1"), "custom")
+        self.assertEqual(config.infer_provider("https://example.org/api.anthropic.com"), "custom")
+        self.assertEqual(config.infer_provider("http://localhost:11434/v1"), "ollama")
+        self.assertEqual(config.infer_provider("https://api.openai.com/v1"), "openai")
+
+    def test_explicit_endpoint_does_not_inherit_vendor_environment_key(self):
+        os.environ["ANTHROPIC_API_KEY"] = "provider-key"
+        self.assertEqual(config.load_config()["api_key"], "provider-key")
+        config.save_config({"base_url": "https://test.example/v1", "clear_api_key": True})
+        self.assertEqual(config.load_config()["api_key"], "")
+
+    def test_unknown_key_origin_and_provider_switch(self):
+        self.store.secret = "orphaned"
+        self.assertEqual(config.load_config()["api_key"], "")
+        cfg = config.save_config({"api_key": "assigned"})
+        with self.assertRaises(config.SettingsError):
+            config.updated_config(cfg, {"provider": "custom", "base_url": cfg["base_url"]})
+
+    def test_vault_deletion_cannot_silently_fail(self):
+        store = SystemKeyStore.__new__(SystemKeyStore)
+        store._service = "Jennie-test"
+        store._vault = MagicMock()
+        store._vault.delete_password.side_effect = PermissionError
+        with self.assertRaises(config.SettingsError):
+            store.write("")
+        store._vault.delete_password.assert_called_once_with("Jennie-test", "APIKey")
+
+    def test_appearance_and_windows_profile(self):
+        bridge = Bridge()
+        bridge.appearance({"theme": "dark", "opaque": True})
+        self.assertTrue(bridge.appearance()["opaque"])
+        self.assertEqual(bridge.appearance()["theme"], "dark")
+        with patch.object(sys, "platform", "win32"), patch.dict(os.environ, LOCALAPPDATA=str(self.root)):
+            self.assertEqual(config.desktop_directory(), self.root / "Jennie")
+            html = desktop_html()
+            self.assertIn('data-platform="win32"', html)
+            self.assertIn("default-src 'none'", html)
+            self.assertLess(len(html.encode("utf-16-le")), 2 * 1024 * 1024)
+
+
+class TestWindows(unittest.TestCase):
+    def test_runtime_per_user_per_machine_and_missing(self):
+        registry = MagicMock()
+        registry.KEY_READ = 1
+        registry.KEY_WOW64_32KEY = 2
+        with patch.dict(sys.modules, {"winreg": registry}):
+            registry.QueryValueEx.side_effect = [("0.0.0.0", 1), ("142.0.1.3", 1)]
+            self.assertEqual(windows.runtime_version(), "142.0.1.3")
+            registry.OpenKey.assert_called_with(registry.HKEY_LOCAL_MACHINE, windows.RUNTIME_CLIENT, 0, 3)
+            registry.QueryValueEx.side_effect = [("145.1.2.3", 1)]
+            self.assertEqual(windows.runtime_version(), "145.1.2.3")
+            registry.OpenKey.side_effect = FileNotFoundError
+            self.assertEqual(windows.runtime_version(), "")
+
+    @unittest.skipUnless(sys.platform == "win32", "Windows Credential Manager")
+    def test_windows_native_credentials(self):
+        store = SystemKeyStore("Jennie-test-" + uuid.uuid4().hex)
+        self.assertFalse(store.read())
+        try:
+            store.write("first-test-value")
+            self.assertEqual(store.read(), "first-test-value")
+            store.write("second-test-value")
+            self.assertEqual(store.read(), "second-test-value")
+        finally:
+            store.write("")
+        self.assertFalse(store.read())
+
+
+if __name__ == "__main__":
+    unittest.main()

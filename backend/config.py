@@ -312,34 +312,18 @@ def get_provider_meta(provider_id: str) -> Dict[str, Any]:
 
 
 def infer_provider(base_url: str, api_format: str = "") -> str:
-    lower = (base_url or "").strip().lower()
-    if "generativelanguage.googleapis.com" in lower:
-        return "gemini"
-    if "api.openai.com" in lower:
-        return "openai"
-    if "api.anthropic.com" in lower:
-        return "anthropic"
-    if "api.deepseek.com" in lower:
-        return "deepseek"
-    if "openrouter.ai" in lower:
-        return "openrouter"
-    if "api.x.ai" in lower:
-        return "xai"
-    if "dashscope.aliyuncs.com" in lower:
-        return "qwen"
-    if "api.moonshot.cn" in lower:
-        return "moonshot"
-    if "open.bigmodel.cn" in lower:
-        return "zhipu"
-    if "api.siliconflow.cn" in lower:
-        return "siliconflow"
-    if "11434" in lower:
-        return "ollama"
-    if api_format == "gemini":
-        return "gemini"
-    if api_format == "anthropic":
-        return "anthropic"
-    return "custom" if lower else DEFAULT_PROVIDER
+    if not base_url.strip():
+        return api_format if api_format in VALID_API_FORMATS else DEFAULT_PROVIDER
+    try:
+        address = urlsplit(base_url.strip())
+        if is_loopback_url(base_url) and address.port == 11434:
+            return "ollama"
+        for preset in PROVIDERS:
+            if preset["id"] not in ("custom", "ollama") and address.hostname == urlsplit(preset["base_url"]).hostname:
+                return preset["id"]
+    except ValueError:
+        pass
+    return "custom"
 
 
 def _disk() -> Dict[str, Any]:
@@ -360,68 +344,69 @@ def _secret(disk: Dict[str, Any]) -> str:
     return str(disk.get("api_key") or "").strip()
 
 
-def _env_fallback_key(provider: str) -> str:
-    direct = os.environ.get("AI_API_KEY", "").strip()
-    if direct:
-        return direct
-    if provider == "gemini":
-        return os.environ.get("GEMINI_API_KEY", "").strip()
-    if provider == "openai":
-        return os.environ.get("OPENAI_API_KEY", "").strip()
-    if provider == "anthropic":
-        return os.environ.get("ANTHROPIC_API_KEY", "").strip()
+def _env(name: str) -> str:
+    return os.environ.get(name, "").strip()
+
+
+def _environment_target() -> tuple[str, str]:
+    """Bind a generic environment key to its original provider and URL."""
+    provider = _env("AI_PROVIDER").lower()
+    base = _env("AI_BASE_URL")
+    if provider not in PROVIDERS_BY_ID:
+        if base:
+            provider = infer_provider(base, _env("AI_API_FORMAT").lower())
+        else:
+            provider = next((p for p in ("gemini", "openai", "anthropic")
+                             if _env(p.upper() + "_API_KEY") or _env(p.upper() + "_BASE_URL")),
+                            DEFAULT_PROVIDER)
+    return provider, (base or _provider_url(provider)).rstrip("/")
+
+
+def _provider_url(provider: str) -> str:
+    if provider in ("gemini", "openai", "anthropic"):
+        override = _env(provider.upper() + "_BASE_URL")
+        if override:
+            return override.rstrip("/")
+    return get_provider_meta(provider)["base_url"]
+
+
+def _env_fallback_key(provider: str, base_url: str) -> str:
+    if not base_url:
+        return ""
+    if (provider, base_url) == _environment_target() and _env("AI_API_KEY"):
+        return _env("AI_API_KEY")
+    if provider in ("gemini", "openai", "anthropic") and base_url == _provider_url(provider):
+        return _env(provider.upper() + "_API_KEY")
     return ""
 
 
 def _configured(disk: Dict[str, Any], secret: str) -> Dict[str, Any]:
-    raw_provider = str(disk.get("provider") or os.environ.get("AI_PROVIDER") or "").strip().lower()
-    raw_format = str(disk.get("api_format") or os.environ.get("AI_API_FORMAT") or "").strip().lower()
-    raw_base_url = str(
-        disk.get("base_url")
-        or os.environ.get("AI_BASE_URL")
-        or os.environ.get("GEMINI_BASE_URL")
-        or ""
-    ).strip()
-
-    if raw_provider in PROVIDERS_BY_ID:
-        provider = raw_provider
-    elif raw_base_url:
-        provider = infer_provider(raw_base_url, raw_format)
-    elif os.environ.get("OPENAI_API_KEY") and not os.environ.get("GEMINI_API_KEY"):
-        provider = "openai"
-    elif os.environ.get("ANTHROPIC_API_KEY") and not os.environ.get("GEMINI_API_KEY"):
-        provider = "anthropic"
-    else:
-        provider = DEFAULT_PROVIDER
-
+    env_provider, env_base = _environment_target()
+    provider = str(disk.get("provider") or "").strip().lower()
+    disk_base = str(disk.get("base_url") or "").strip().rstrip("/")
+    if provider not in PROVIDERS_BY_ID:
+        provider = infer_provider(disk_base) if disk_base else env_provider
     meta = get_provider_meta(provider)
+    base_url = disk_base or (env_base if provider == env_provider else _provider_url(provider))
+    matches_env = (provider, base_url) == (env_provider, env_base)
+    raw_format = str(disk.get("api_format") or (_env("AI_API_FORMAT") if matches_env else "")).strip().lower()
     api_format = raw_format if raw_format in VALID_API_FORMATS else meta["api_format"]
-    base_url = (raw_base_url or meta["base_url"] or DEFAULT_BASE_URL).rstrip("/")
-
-    raw_model = str(
-        disk.get("model")
-        or os.environ.get("AI_MODEL")
-        or (os.environ.get("GEMINI_MODEL") if provider == "gemini" else "")
-        or meta["default_model"]
-        or DEFAULT_MODEL
-    ).strip()
+    raw_model = str(disk.get("model") or (_env("AI_MODEL") if matches_env else "")
+                    or (_env("GEMINI_MODEL") if provider == "gemini" else "")
+                    or meta["default_model"]).strip()
     if api_format == "gemini":
         raw_model = raw_model.removeprefix("models/")
-
-    proxy_url = str(
-        disk.get("proxy_url")
-        or os.environ.get("AI_PROXY_URL")
-        or os.environ.get("GEMINI_PROXY_URL")
-        or ""
-    ).strip().rstrip("/")
-
+    proxy = _env("AI_PROXY_URL") or (_env("GEMINI_PROXY_URL") if provider == "gemini" else "")
+    # A credential with no surviving desktop profile has no known destination.
+    if _key_store is not None and not disk_base:
+        secret = ""
     return {
         "provider": provider,
         "api_format": api_format,
-        "api_key": secret or _env_fallback_key(provider),
+        "api_key": secret or _env_fallback_key(provider, base_url),
         "base_url": base_url,
         "model": raw_model,
-        "proxy_url": proxy_url,
+        "proxy_url": str(disk.get("proxy_url", proxy) or "").strip().rstrip("/"),
         "timeout_sec": _timeout(disk.get("timeout_sec")),
     }
 
@@ -447,6 +432,10 @@ def updated_config(current: Dict[str, Any], updates: Dict[str, Any]) -> Dict[str
         cfg["provider"] = infer_provider(str(cfg.get("base_url") or ""), str(cfg.get("api_format") or ""))
 
     meta = get_provider_meta(cfg["provider"])
+
+    if cfg["provider"] != current.get("provider"):
+        cfg["base_url"] = meta["base_url"]
+        cfg["model"] = meta["default_model"]
 
     if "api_format" in updates and str(updates.get("api_format") or "").strip():
         api_format = str(updates["api_format"]).strip().lower()
@@ -477,9 +466,10 @@ def updated_config(current: Dict[str, Any], updates: Dict[str, Any]) -> Dict[str
         if not key.isascii() or not key.isprintable() or len(key) > 1024:
             raise SettingsError("API Key 格式不正确，请检查是否包含空白或特殊字符。")
         cfg["api_key"] = key
-    elif cfg["api_key"] and cfg["base_url"] != str(current.get("base_url") or "").rstrip("/"):
+    elif cfg["api_key"] and (cfg["provider"] != current.get("provider")
+                             or cfg["base_url"] != str(current.get("base_url") or "").rstrip("/")):
         # Never forward an existing user's secret when switching API endpoints.
-        if not meta["requires_api_key"] and is_loopback_url(cfg["base_url"]):
+        if is_loopback_url(cfg["base_url"]):
             cfg["api_key"] = ""
         else:
             raise SettingsError("更换 API 地址或服务商时，请重新输入对应的 API Key，或先移除已保存的密钥。")
@@ -499,7 +489,7 @@ def save_config(updates: Dict[str, Any]) -> Dict[str, Any]:
             secret = ""
         elif incoming and not incoming.startswith("••••"):
             secret = cfg["api_key"]
-        elif cfg["api_key"] == "" and previous_secret and cfg["base_url"] != current["base_url"].rstrip("/"):
+        elif not cfg["api_key"] and previous_secret:
             # Switched to a keyless local endpoint: clear stored secret to avoid mismatch.
             secret = ""
         to_write = {k: v for k, v in cfg.items() if k != "api_key"}
@@ -523,10 +513,8 @@ def mask_api_key(api_key: str) -> str:
 
 
 def config_is_ready(cfg: Dict[str, Any]) -> bool:
-    if cfg.get("api_key"):
-        return True
-    meta = get_provider_meta(cfg.get("provider", DEFAULT_PROVIDER))
-    return (not meta["requires_api_key"]) and bool(cfg.get("base_url")) and bool(cfg.get("model"))
+    return bool(cfg.get("model") and cfg.get("base_url")
+                and (cfg.get("api_key") or is_loopback_url(cfg["base_url"])))
 
 
 def public_config(cfg: Dict[str, Any]) -> Dict[str, Any]:
@@ -537,7 +525,7 @@ def public_config(cfg: Dict[str, Any]) -> Dict[str, Any]:
         "provider_label": meta["label"],
         "provider_short_label": meta["short_label"],
         "api_format": cfg.get("api_format", meta["api_format"]),
-        "requires_api_key": meta["requires_api_key"],
+        "requires_api_key": not is_loopback_url(cfg.get("base_url", "")),
         "has_api_key": bool(cfg.get("api_key")),
         "is_ready": config_is_ready(cfg),
         "api_key_masked": mask_api_key(cfg.get("api_key", "")),
