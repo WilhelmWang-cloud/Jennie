@@ -22,6 +22,14 @@ def _smoke_flow(window, bridge) -> None:
             if window.evaluate_js(expression):
                 return
             time.sleep(0.1)
+        if not window.evaluate_js("!!document.getElementById('input-raw-task')"):
+            raise SystemExit(10)  # Navigation did not load the bundled HTML.
+        if not window.evaluate_js("!!window.pywebview?.api?.request"):
+            raise SystemExit(11)  # Native bridge not installed.
+        if window.evaluate_js("document.documentElement.dataset.ready === 'error'"):
+            raise SystemExit(12)  # Settings/bootstrap error.
+        if not window.evaluate_js("!!document.querySelector('[data-example]')"):
+            raise SystemExit(13)  # Script did not execute.
         raise SystemExit(exit_code)
 
     if sys.platform == "win32" and not bridge._hwnd:
@@ -61,7 +69,7 @@ def run(smoke_test=False):
         width=1200, height=800, min_size=(820, 600), resizable=True,
         easy_drag=False, text_select=True, zoomable=True, draggable=False,
         background_color="#001829" if read_appearance()["theme"] == "dark" else "#f7faff",
-        hidden=smoke_test,
+        hidden=smoke_test and sys.platform == "darwin",
     )
     bridge._window = window
     if sys.platform == "darwin":

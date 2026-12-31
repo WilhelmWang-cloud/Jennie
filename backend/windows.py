@@ -82,10 +82,17 @@ def prepare_window(window, bridge, smoke_test: bool) -> None:
                             min(form.MinimumSize.Height, area.Height))
     form.Size = Size(min(form.Width, area.Width), min(form.Height, area.Height))
 
+    initial_document = True
+
     def navigation_starting(sender, args):
-        # NavigateToString loads the bundled document at about:blank. An external
-        # page must never inherit the privileged desktop bridge.
-        if str(args.Uri) != "about:blank":
+        nonlocal initial_document
+        # NavigateToString may report a data: URI during navigation, then expose
+        # about:blank in the document. Only our first, host-initiated load is valid.
+        uri = str(args.Uri)
+        allowed = (initial_document and not args.IsUserInitiated and not args.IsRedirected
+                   and (uri == "about:blank" or uri.startswith("data:text/html")))
+        initial_document = False
+        if not allowed:
             args.Cancel = True
 
     def initialized(sender, args):

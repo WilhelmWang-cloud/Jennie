@@ -10,12 +10,10 @@ import sys
 from pathlib import Path
 from typing import Any
 
-from . import config
+from . import APP_NAME, VERSION, config
 from .files import write_json, write_private
 from .service import MAX_REQUEST_BYTES, Service
 
-APP_NAME = "Jennie"
-VERSION = "1.2.0"
 WEB_DIR = config.BASE_DIR / "web"
 
 _KEYRING_ACCOUNT = "APIKey"

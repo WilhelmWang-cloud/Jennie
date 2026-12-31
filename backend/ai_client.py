@@ -12,6 +12,8 @@ import urllib.parse
 import urllib.request
 from typing import Any, Dict, List, Optional, Tuple
 
+from . import APP_NAME, VERSION
+
 
 class AIAPIError(Exception):
     """Structured error raised when calling any AI provider API fails."""
@@ -26,7 +28,7 @@ class AIAPIError(Exception):
 # Backward-compatible alias
 GeminiAPIError = AIAPIError
 
-_USER_AGENT = "Jennie/1.1"
+_USER_AGENT = f"{APP_NAME}/{VERSION}"
 
 
 class _NoRedirect(urllib.request.HTTPRedirectHandler):

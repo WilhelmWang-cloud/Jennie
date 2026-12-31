@@ -9,6 +9,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any, Dict, Tuple
 from urllib.parse import urlsplit
 
+from . import APP_NAME, VERSION
 from .config import BASE_DIR
 from .service import MAX_REQUEST_BYTES, Service
 
@@ -16,7 +17,7 @@ WEB_DIR = BASE_DIR / "web"
 
 
 class DispatcherHandler(BaseHTTPRequestHandler, Service):
-    server_version = "Jennie/1.1"
+    server_version = f"{APP_NAME}/{VERSION}"
 
     def log_message(self, format: str, *args: Any) -> None:
         if not getattr(self.server, "quiet", False):

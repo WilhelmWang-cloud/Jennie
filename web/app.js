@@ -197,7 +197,7 @@
 
   const state = {
     step: 1, config: null, context: "", analysis: null, answers: [], result: null,
-    historyId: null, dirty: false, promptSaved: "", snapshot: "", busy: false,
+    historyId: null, dirty: false, promptSaved: "", snapshot: "", resultAnswers: "", busy: false,
     prefs: { theme: "system", opaque: false }, nativeGlass: false,
   };
   const mediaDark = matchMedia("(prefers-color-scheme: dark)");
@@ -388,6 +388,7 @@
 
   function populateSettings() {
     const cfg = state.config;
+    $("#app-version").textContent = "Jennie " + cfg.version;
     const providerSel = $("#cfg-provider");
     const formatSel = $("#cfg-api-format");
     providerSel.replaceChildren(...(cfg.providers || []).map(p => new Option(p.label, p.id)));

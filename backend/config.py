@@ -13,6 +13,7 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional, Protocol
 from urllib.parse import urlsplit
 
+from . import VERSION
 from .files import write_json
 
 BASE_DIR = Path(__file__).resolve().parent.parent
@@ -521,6 +522,7 @@ def public_config(cfg: Dict[str, Any]) -> Dict[str, Any]:
     provider = cfg.get("provider", DEFAULT_PROVIDER)
     meta = get_provider_meta(provider)
     return {
+        "version": VERSION,
         "provider": provider,
         "provider_label": meta["label"],
         "provider_short_label": meta["short_label"],

@@ -28,7 +28,6 @@ jobs:
         include:
           - { label: Windows-x64, os: windows-2025, arch: x64 }
           - { label: macOS-arm64, os: macos-15, arch: arm64 }
-          - { label: macOS-x64, os: macos-15-intel, arch: x64 }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -58,7 +57,7 @@ jobs:
       - name: Verify Mac architecture
         if: runner.os == 'macOS'
         run: |
-          lipo -verify_arch "$(uname -m)" dist/Jennie.app/Contents/MacOS/Jennie
+          lipo dist/Jennie.app/Contents/MacOS/Jennie -verify_arch "$(uname -m)"
           test -s release/Jennie-*-${{ matrix.label }}.dmg
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
