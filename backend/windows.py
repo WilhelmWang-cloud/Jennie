@@ -105,13 +105,27 @@ def prepare_window(window, bridge, smoke_test: bool) -> None:
     form.webview.AllowExternalDrop = False
 
 
+def on_ui_thread(window, callback):
+    """JS calls run on workers. WinForms dialogs and clipboard require the STA."""
+    from System import Action
+
+    if not window.native.InvokeRequired:
+        return callback()
+    result = []
+
+    def invoke():
+        result.append(callback())
+
+    window.native.Invoke(Action(invoke))
+    return result[0]
+
+
 def copy_text(window, text: str) -> bool:
     """The WebView2 about:blank origin may lack navigator.clipboard."""
-    from System import Action
     from System.Windows.Forms import Clipboard
 
     try:
-        window.native.Invoke(Action(lambda: Clipboard.SetText(text)))
+        on_ui_thread(window, lambda: Clipboard.SetText(text))
         return True
     except Exception:
         return False  # A busy clipboard can still be handled by the JS fallback.

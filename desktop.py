@@ -45,6 +45,26 @@ def _smoke_flow(window, bridge) -> None:
         document.getElementById('prompt-view-raw').value === 'Jennie smoke test'""", 6)
     if len(list_history()) != 1 or list_history()[0]["raw_task_preview"] != "跨平台自检":
         raise SystemExit(7)
+    if sys.platform == "win32" and os.environ.get("RUNNER_ENVIRONMENT") == "github-hosted":
+        # Check the packaged credential provider and STA clipboard on disposable
+        # runners only. Never touch the Jennie account or the user's clipboard.
+        import uuid
+        from backend.windows import on_ui_thread
+        from System.Threading import ApartmentState, Thread
+
+        if not on_ui_thread(window, lambda: Thread.CurrentThread.GetApartmentState() == ApartmentState.STA):
+            raise SystemExit(14)
+        if not bridge.copy_text("Jennie 剪贴板自检"):
+            raise SystemExit(15)
+        store = SystemKeyStore("Jennie-build-" + uuid.uuid4().hex)
+        try:
+            store.write("offline-test")
+            if store.read() != "offline-test":
+                raise SystemExit(16)
+        finally:
+            store.write("")
+        if store.read():
+            raise SystemExit(17)
 
 
 def run(smoke_test=False):

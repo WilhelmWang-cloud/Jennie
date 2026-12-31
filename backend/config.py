@@ -341,6 +341,10 @@ def _disk() -> Dict[str, Any]:
 
 def _secret(disk: Dict[str, Any]) -> str:
     if _key_store is not None:
+        # Uninstalling the app or removing a profile can leave an unbound key.
+        # Earlier Jennie versions saved a base URL but no uses_system_key flag.
+        if not disk.get("base_url") or disk.get("uses_system_key") is False:
+            return ""
         return _key_store.read()
     return str(disk.get("api_key") or "").strip()
 
@@ -398,9 +402,6 @@ def _configured(disk: Dict[str, Any], secret: str) -> Dict[str, Any]:
     if api_format == "gemini":
         raw_model = raw_model.removeprefix("models/")
     proxy = _env("AI_PROXY_URL") or (_env("GEMINI_PROXY_URL") if provider == "gemini" else "")
-    # A credential with no surviving desktop profile has no known destination.
-    if _key_store is not None and not disk_base:
-        secret = ""
     return {
         "provider": provider,
         "api_format": api_format,
@@ -496,8 +497,10 @@ def save_config(updates: Dict[str, Any]) -> Dict[str, Any]:
         to_write = {k: v for k, v in cfg.items() if k != "api_key"}
         if _key_store is None:
             to_write["api_key"] = secret
-        elif secret != previous_secret:
-            _key_store.write(secret)
+        else:
+            to_write["uses_system_key"] = bool(secret)
+            if secret != previous_secret:
+                _key_store.write(secret)
         try:
             write_json(CONFIG_PATH, to_write)
         except OSError:

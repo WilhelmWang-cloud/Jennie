@@ -135,6 +135,14 @@ class Bridge:
         from .windows import copy_text
         return copy_text(self._window, content)
 
+    def _file_dialog(self, dialog_type, **kwargs):
+        if sys.platform == "win32":
+            from .windows import on_ui_thread
+            documents = Path.home() / "Documents"
+            kwargs["directory"] = str(documents if documents.is_dir() else Path.home())
+            return on_ui_thread(self._window, lambda: self._window.create_file_dialog(dialog_type, **kwargs))
+        return self._window.create_file_dialog(dialog_type, **kwargs)
+
     def export_file(self, filename: str, content: str) -> dict:
         from webview import FileDialog
         if (not isinstance(content, str) or not isinstance(filename, str) or
@@ -142,7 +150,7 @@ class Bridge:
             return {"ok": False, "error": "请输入有效的导出文件名。"}
         suffix = Path(filename).suffix
         label = "Markdown" if suffix == ".md" else "JSON"
-        files = self._window.create_file_dialog(
+        files = self._file_dialog(
             FileDialog.SAVE, save_filename=filename, file_types=(f"{label} (*{suffix})",)
         )
         if not files:
@@ -163,7 +171,7 @@ class Bridge:
     def import_legacy(self) -> dict:
         """Explicit one-time import via a file picker. Never return the key to JS."""
         from webview import FileDialog
-        files = self._window.create_file_dialog(FileDialog.OPEN, file_types=("JSON (*.json)",))
+        files = self._file_dialog(FileDialog.OPEN, file_types=("JSON (*.json)",))
         if not files:
             return {"ok": True, "cancelled": True}
         path = Path(files[0] if isinstance(files, (tuple, list)) else files)

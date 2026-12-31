@@ -1,56 +1,112 @@
-# Jennie · AI 提示词编织器
+<p align="center">
+  <img src="web/assets/app-icon.png" width="96" height="96" alt="Jennie 灯泡图标">
+</p>
+<h1 align="center">Jennie · AI 提示词编织器</h1>
+<p align="center"><strong>用中文说清需求，生成能交给 Codex 的英文工程提示词。</strong></p>
+<p align="center">
+  <a href="https://github.com/WilhelmWang-cloud/Jennie/releases/tag/v1.2.0">下载 v1.2.0</a> ·
+  <a href="#第一次使用">第一次使用</a> ·
+  <a href="#模型与接口">模型与接口</a> ·
+  <a href="docs/development.md">开发与打包</a>
+</p>
+<p align="center">
+  <a href="https://github.com/WilhelmWang-cloud/Jennie/actions/workflows/desktop.yml"><img src="https://github.com/WilhelmWang-cloud/Jennie/actions/workflows/desktop.yml/badge.svg?branch=main" alt="桌面版构建状态"></a>
+</p>
 
-> 灵感来自珍妮纺纱机（Spinning Jenny）——将零散口语化的中文想法，高效编织成零歧义、可直接执行的英文工程提示词。
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/home-dark.png">
+  <img src="docs/images/home-light.png" alt="Jennie 主界面，输入一段笔记搜索需求、添加项目上下文并选择 Codex CLI">
+</picture>
 
-**Jennie** 是一个采用黑白灰液态玻璃（Liquid Glass）视觉风格的本地桌面与 Web 应用，支持接入**几乎所有主流及本地 AI 大模型 API**，帮助你完成需求澄清、细节把关与英文执行提示词生成：
+Jennie 的名字来自珍妮纺纱机（Spinning Jenny）。输入一个想法，它会先找出需要你决定的细节，再把回答、项目背景和验收要求编织成一份英文任务说明。你可以对照中文摘要检查结果，编辑后复制到 Codex CLI、ChatGPT / Codex 或 IDE 插件。
 
-1. **理解与拆解**：复述核心目标，指出容易让编程 Agent 写偏或过度设计的模糊点；
-2. **精准追问**：给出 3~5 个可点选（带推荐项）的高价值问题，也支持自由补充与多轮追问；
-3. **编织派发**：生成**中文核对摘要** + **零歧义英文执行 Prompt**（含目标、约束、红线、实施步骤与自检验收标准），支持一键复制、导出 `.md` / `.json` 以及二次微调。
+## 下载桌面版
 
----
+| 系统 | 下载 v1.2.0 | 安装方式 |
+| --- | --- | --- |
+| Windows 10 / 11 x64 | **[安装版 EXE](https://github.com/WilhelmWang-cloud/Jennie/releases/download/v1.2.0/Jennie-1.2.0-Windows-x64-Setup.exe)** | 推荐日常使用。运行安装向导，从开始菜单打开 Jennie。 |
+| Windows 10 / 11 x64 | [免安装版 ZIP](https://github.com/WilhelmWang-cloud/Jennie/releases/download/v1.2.0/Jennie-1.2.0-Windows-x64-portable.zip) | 完整解压，打开 `Jennie` 文件夹中的 `Jennie.exe`。请保留旁边的 `_internal` 文件夹。 |
+| macOS 13 及以上 · Apple 芯片 | **[下载 DMG](https://github.com/WilhelmWang-cloud/Jennie/releases/download/v1.2.0/Jennie-1.2.0-macOS-arm64.dmg)** | 打开磁盘映像，将 Jennie 拖入「应用程序」。 |
 
-## 支持的 AI API
+桌面版已包含 Python 环境。首次使用需要连接一个模型服务，可使用自己的 API Key 或本机运行的模型。
 
-Jennie 内置零依赖通用客户端，覆盖三大主流协议与 12 个预设服务商：
+- **Windows** 支持 Windows 10 1809 及以上的 x64 系统。若提示缺少 WebView2，请从 [微软官网](https://developer.microsoft.com/microsoft-edge/webview2/#download) 安装 Evergreen Runtime。安装版默认放在 `%LOCALAPPDATA%\Programs\Jennie`，免安装版和安装版共用同一用户的设置与历史。
+- **Mac** 可在「关于本机」中查看芯片。已有 v1.1.0 的用户可以退出旧版后替换应用，原有 Jennie 设置和历史保留。
+- **下载校验** 可对照 [SHA256SUMS.txt](https://github.com/WilhelmWang-cloud/Jennie/releases/download/v1.2.0/SHA256SUMS.txt) 检查文件。Windows 版未做发布者代码签名，Mac 版使用本地签名，未经过 Apple 公证。系统可能提示无法验证开发者，请先核对来源和校验值。
 
-- **OpenAI 兼容协议 (`/chat/completions`)**：OpenAI（GPT-4.1 / GPT-4o / o3 / o4-mini）、DeepSeek、OpenRouter、xAI Grok、阿里通义千问（DashScope）、Moonshot Kimi、智谱 GLM、硅基流动（SiliconFlow）、Ollama / LM Studio / vLLM 等本地模型，以及任意中转站（One API / New API 等）；
-- **Google Gemini 原生协议**：Google AI Studio 官方及兼容反代；
-- **Anthropic Claude 原生协议 (`/v1/messages`)**：Claude Sonnet / Opus / Haiku 及兼容网关。
+<details>
+<summary>如何核对 SHA-256</summary>
 
----
+在下载目录中运行对应命令，将输出与校验文件中同名文件的值逐位比较。
 
-## 快速开始
-
-### 方式一：运行桌面版
-- 直接打开打包好的 `dist/Jennie.app`（macOS），或运行：
-```bash
-python3 desktop.py
+```powershell
+Get-FileHash .\Jennie-1.2.0-Windows-x64-Setup.exe -Algorithm SHA256
+Get-FileHash .\Jennie-1.2.0-Windows-x64-portable.zip -Algorithm SHA256
 ```
 
-### 方式二：零依赖浏览器版（仅需 Python 3 标准库）
 ```bash
-python3 app.py
+shasum -a 256 Jennie-1.2.0-macOS-arm64.dmg
 ```
-启动后会自动打开 `http://127.0.0.1:8765`（端口占用会自动顺延）。也支持双击 `start.command` 启动。
 
----
+</details>
 
-## 配置 AI 模型
+## 第一次使用
 
-打开右上角 **「设置」 → 「AI 模型」**：
-- 选择任意 **AI 服务商**（或选择 **「自定义 / 中转站」** 手动指定接口协议与 API 地址）；
-- 填写对应的 **API Key**（桌面版安全存入 macOS 钥匙串 / Windows 凭据管理器；Ollama 等本地服务可留空）；
-- 点击 **「拉取可用模型」** 实时获取模型列表，或输入任意自定义模型 ID；
-- 点击 **「测试连接」** 验证通过后保存即可使用。
+1. 打开右上角的 **设置 → AI 模型**，选择服务商。使用云端服务时填入 API Key，使用本机 Ollama 时可留空。
+2. 点击 **拉取可用模型**，或手动输入模型 ID。点击 **测试连接**，确认可用后保存。测试和生成可能消耗服务商额度。
+3. 输入需求，按需添加项目上下文，选择任务类型和使用环境。点击 **分析需求**，回答问题或采用推荐选项。需求已经明确时，可选 **直接生成**。
+4. 对照中文摘要检查英文提示词。点击 **继续微调** 补充要求，或直接编辑英文文本。可复制全文，也可导出 Markdown 或 JSON。
 
-> 浏览器版也支持 `.env` 或环境变量配置：`AI_PROVIDER`、`AI_API_FORMAT`、`AI_API_KEY`、`AI_BASE_URL`、`AI_MODEL`、`AI_PROXY_URL`（同时兼容 `GEMINI_API_KEY`、`OPENAI_API_KEY`、`ANTHROPIC_API_KEY`）。
+### 试试这条需求
 
----
+> 给笔记应用加一个搜索框，输入时就能筛选笔记。希望标题和正文都能搜到，匹配的文字在列表里高亮显示。
 
-## 运行测试与打包
+例如，先确定只搜索本机笔记、忽略大小写，再让 Jennie 把清空搜索框、空结果和中文输入的预期行为写进验收标准。
 
-```bash
-python3 -m unittest discover -s tests -v
-python3 scripts/build.py --app-only
-```
+![笔记搜索示例的结果页，左侧是中文摘要，右侧是可编辑的英文提示词](docs/images/result.png)
+
+截图使用内置测试样例演示。实际输出取决于所选模型、项目背景和回答。
+
+## 模型与接口
+
+| 协议 | 可选服务 |
+| --- | --- |
+| OpenAI 兼容 `/chat/completions` | OpenAI、DeepSeek、OpenRouter、xAI、通义千问、Moonshot、智谱、硅基流动、Ollama |
+| Gemini 原生 | Google Gemini |
+| Anthropic 原生 `/v1/messages` | Anthropic Claude |
+| 自定义 / 中转站 | 在「高级设置」里选择上述任一协议并填写 API 地址 |
+
+**本地模型**　先启动 Ollama 并确保已安装可用的对话模型。在 Jennie 里选择「Ollama / 本地模型」，默认地址为 `http://127.0.0.1:11434/v1`，模型 ID 以本机实际安装的名称为准。使用其他本机服务时，选择自定义服务并填入对应的地址和协议。
+
+**更换服务商**　请核对目标地址并输入对应密钥。远程接口需使用 HTTPS，本机回环地址可以使用 HTTP。部分服务不开放模型列表，可手动填写模型 ID。生成结果依赖模型按要求返回 JSON。
+
+## 数据存在哪里
+
+| 运行方式 | API Key | 设置与历史 |
+| --- | --- | --- |
+| Windows 桌面版 | Windows 凭据管理器 | `%LOCALAPPDATA%\Jennie` |
+| macOS 桌面版 | macOS 钥匙串 | `~/Library/Application Support/Jennie` |
+| 源码浏览器版 | 设置界面保存的密钥以明文写入 `data/config.json` | 项目中的 `data/` 目录 |
+
+- 桌面版使用内置窗口，不启动本地 HTTP 服务。分析、生成和微调时，相关需求、项目上下文和回答会发送给你选择的模型服务。请先移除敏感信息。
+- 历史记录以本机 JSON 文件保存，最多 50 条。手动编辑英文提示词后，请保存编辑。中文摘要和结构化字段不会随手动编辑自动改写。
+- 需要清除密钥时，请在「设置 → AI 模型」中选择「移除密钥」。卸载或删除程序文件会保留个人设置和历史。
+- 从旧浏览器版迁移时，在桌面版中选择「导入旧版配置」，打开原来的 `data/config.json` 并核对地址。只导入连接设置，原文件和历史留在原处。
+
+## 快捷键与外观
+
+| 操作 | Windows | macOS |
+| --- | --- | --- |
+| 分析需求、生成提示词或微调 | `Ctrl + Enter` | `⌘ + Enter` |
+| 新建任务 | `Ctrl + N` | `⌘ + N` |
+| 历史记录 | `Ctrl + Shift + H` | `⌘ + Shift + H` |
+| 保存英文编辑 | `Ctrl + S` | `⌘ + S` |
+| 打开设置 | `Ctrl + ,` | `⌘ + ,` |
+
+在「设置 → 外观与快捷键」中可选择跟随系统、浅色或深色，并开启「降低透明度」。界面使用普鲁士蓝与白色，参考 [Apple 的材质设计指南](https://developer.apple.com/design/human-interface-guidelines/materials)。macOS 26 的工具栏可使用原生玻璃材质，Windows 使用 WebView2 渲染界面并保留系统窗口控件。
+
+## 从源码运行
+
+安装 Python 3.12，在项目根目录运行 `python app.py` 即可体验浏览器版。macOS 可以使用 `python3 app.py`。程序默认打开 `http://127.0.0.1:8765`，端口被占用时会顺延。
+
+查看 [开发与打包说明](docs/development.md) 了解桌面依赖、环境变量、离线测试和安装包构建。遇到问题可以[提交 Issue](https://github.com/WilhelmWang-cloud/Jennie/issues)，请写明系统、版本和复现步骤，记得遮住密钥与私有内容。

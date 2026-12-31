@@ -83,9 +83,39 @@ class TestProfile(unittest.TestCase):
     def test_unknown_key_origin_and_provider_switch(self):
         self.store.secret = "orphaned"
         self.assertEqual(config.load_config()["api_key"], "")
+        config.save_config({"provider": "ollama"})
+        self.assertEqual(config.load_config()["api_key"], "")
+        self.assertEqual(self.store.secret, "orphaned")
+        config.save_config({"provider": "gemini"})
         cfg = config.save_config({"api_key": "assigned"})
         with self.assertRaises(config.SettingsError):
             config.updated_config(cfg, {"provider": "custom", "base_url": cfg["base_url"]})
+
+    def test_older_jennie_profile_keeps_its_key(self):
+        self.store.secret = "earlier-version"
+        self.root.mkdir()
+        config.CONFIG_PATH.write_text(json.dumps({
+            "provider": "gemini", "base_url": config.DEFAULT_BASE_URL, "model": "earlier-model",
+        }), encoding="utf-8")
+        self.assertEqual(config.load_config()["api_key"], self.store.secret)
+        config.save_config({"timeout_sec": 45})
+        self.assertEqual(config.load_config()["api_key"], "earlier-version")
+
+    def test_native_export_unicode_cancel_and_extension(self):
+        window = MagicMock()
+        bridge = Bridge()
+        bridge._window = window
+        destination = self.root / "中文 结果"
+        with patch.dict(sys.modules, {"webview": MagicMock()}), patch.object(bridge, "_file_dialog") as dialog:
+            dialog.return_value = (str(destination),)
+            self.assertTrue(bridge.export_file("结果.md", "中文\n# Note")["ok"])
+            self.assertEqual(destination.with_suffix(".md").read_text(encoding="utf-8"), "中文\n# Note")
+            dialog.return_value = None
+            self.assertTrue(bridge.export_file("结果.json", "{}")["cancelled"])
+            self.assertFalse(bridge.export_file("../结果.json", "{}")["ok"])
+            dialog.return_value = (str(destination.with_suffix(".exe")),)
+            self.assertFalse(bridge.export_file("结果.json", "{}")["ok"])
+            self.assertFalse(destination.with_suffix(".exe").exists())
 
     def test_vault_deletion_cannot_silently_fail(self):
         store = SystemKeyStore.__new__(SystemKeyStore)
