@@ -142,6 +142,8 @@ def main() -> None:
             if name.startswith(("AI_", "GEMINI_", "ANTHROPIC_", "OPENAI_")):
                 del os.environ[name]
         with tempfile.TemporaryDirectory() as tmp:
+            from backend.ai_client import _build_opener
+            _build_opener("", "https://example.com")  # Catch broken frozen SSL/CA bundling offline.
             config.use_desktop(EmptyStore(), Path(tmp))
             config.save_config({"provider": "ollama", "base_url": "http://127.0.0.1:11434/v1",
                                 "model": "offline-test"})

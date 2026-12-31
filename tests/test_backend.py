@@ -20,6 +20,7 @@ from backend.ai_client import (
     _build_gemini_endpoint,
     _build_openai_endpoint,
     _build_openai_models_endpoint,
+    _create_ssl_context,
     _resolve_proxies,
     generate_json,
     list_available_models,
@@ -273,6 +274,13 @@ class TestAIClientAndPrompts(unittest.TestCase):
                 _resolve_proxies("", "https://generativelanguage.googleapis.com/v1beta/models"),
                 {"http": "http://127.0.0.1:7890"},
             )
+
+    def test_ssl_context_recovers_from_missing_auxiliary_pem(self) -> None:
+        with mock.patch("ssl.create_default_context", side_effect=FileNotFoundError(2, "No such file or directory")):
+            ctx = _create_ssl_context()
+            self.assertIsInstance(ctx, ssl.SSLContext)
+            self.assertEqual(ctx.verify_mode, ssl.CERT_REQUIRED)
+            self.assertTrue(ctx.check_hostname)
 
     def test_prompt_builders(self) -> None:
         qa_text = format_qa_block(

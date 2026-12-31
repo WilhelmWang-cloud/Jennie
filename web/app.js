@@ -1261,7 +1261,7 @@
     let offset = 0;
     let mime = "image/png";
     while (true) {
-      const res = await bridge().wallpaper_chunk(offset, 768 * 1024);
+      const res = await bridge().wallpaper_chunk(offset, 1024 * 1024);
       if (!res?.ok) return;
       mime = res.mime || mime;
       if (res.data) {
@@ -1283,9 +1283,10 @@
     renderExamples();
     updateBrief();
     try {
-      await Promise.all([loadAppearance(), loadDesktopWallpaper()]);
+      await loadAppearance();
       updateStatus((await api("/api/config")).config);
       root.dataset.ready = "true";
+      loadDesktopWallpaper().catch(() => {});
     } catch (err) {
       errorMessage(err.message);
       root.dataset.ready = "error";

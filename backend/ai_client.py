@@ -65,12 +65,16 @@ def _resolve_proxies(proxy_url: str, target_url: str = "") -> Optional[Dict[str,
     return filtered
 
 
-def _build_opener(proxy_url: str = "", target_url: str = "") -> urllib.request.OpenerDirector:
-    handlers: List[Any] = [_NoRedirect()]
-    proxies = _resolve_proxies(proxy_url, target_url)
-    handlers.append(urllib.request.ProxyHandler(proxies))
-
-    ssl_context = ssl.create_default_context()
+def _create_ssl_context() -> ssl.SSLContext:
+    try:
+        ssl_context = ssl.create_default_context()
+    except FileNotFoundError:
+        # Some patched Python runtimes (e.g. Codex Python) read an auxiliary PEM next to
+        # ssl.py inside SSLContext.__new__, which PyInstaller does not bundle into PYZ.
+        ssl_context = ssl._SSLContext.__new__(ssl.SSLContext, ssl.PROTOCOL_TLS_CLIENT)
+        ssl_context.verify_mode = ssl.CERT_REQUIRED
+        ssl_context.check_hostname = True
+        ssl_context.load_default_certs(ssl.Purpose.SERVER_AUTH)
     if getattr(sys, "frozen", False):
         try:
             import certifi
@@ -79,7 +83,14 @@ def _build_opener(proxy_url: str = "", target_url: str = "") -> urllib.request.O
                 ssl_context.load_verify_locations(cafile=cafile)
         except Exception:
             pass
-    handlers.append(urllib.request.HTTPSHandler(context=ssl_context))
+    return ssl_context
+
+
+def _build_opener(proxy_url: str = "", target_url: str = "") -> urllib.request.OpenerDirector:
+    handlers: List[Any] = [_NoRedirect()]
+    proxies = _resolve_proxies(proxy_url, target_url)
+    handlers.append(urllib.request.ProxyHandler(proxies))
+    handlers.append(urllib.request.HTTPSHandler(context=_create_ssl_context()))
     return urllib.request.build_opener(*handlers)
 
 

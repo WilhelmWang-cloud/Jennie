@@ -18,6 +18,10 @@ public_files = [
     "web/assets/app-icon.png",
 ]
 datas = [(str(root / file), str(Path(file).parent)) for file in public_files]
+import ssl as _ssl
+_extra_ca = Path(_ssl.__file__).with_name("codex-rejected-cas.pem")
+if _extra_ca.is_file():
+    datas.append((str(_extra_ca), "."))
 icon = str(root / "assets" / "Jennie.png")
 hidden = []
 exe_options = {}
