@@ -2,9 +2,9 @@
   <img src="web/assets/app-icon.png" width="96" height="96" alt="Jennie 灯泡图标">
 </p>
 <h1 align="center">Jennie · AI 提示词编织器</h1>
-<p align="center"><strong>用中文说清需求，生成能交给 Codex 的英文工程提示词。</strong></p>
+<p align="center"><strong>用中文说清想法，既能编织交给 Codex 的英文工程提示词，也能把日常问题打磨成发给 ChatGPT 的高质量提问提示词。</strong></p>
 <p align="center">
-  <a href="https://github.com/WilhelmWang-cloud/Jennie/releases/tag/v1.4.0">下载 v1.4.0</a> ·
+  <a href="https://github.com/WilhelmWang-cloud/Jennie/releases/tag/v1.5.0">下载 v1.5.0</a> ·
   <a href="#第一次使用">第一次使用</a> ·
   <a href="#模型与接口">模型与接口</a> ·
   <a href="docs/development.md">开发与打包</a>
@@ -18,21 +18,21 @@
   <img src="docs/images/home-light.png" alt="Jennie 主界面，输入一段笔记搜索需求、添加项目上下文并选择 Codex CLI">
 </picture>
 
-Jennie 的名字来自珍妮纺纱机（Spinning Jenny）。输入一个想法，它会先找出需要你决定的细节，再把回答、项目背景和验收要求编织成一份英文任务说明。你可以对照中文摘要检查结果，编辑后复制到 Codex CLI、ChatGPT / Codex 或 IDE 插件。
+Jennie 的名字来自珍妮纺纱机（Spinning Jenny）。输入一个想法，它会先找出需要你决定的细节，再把回答、背景信息和要求编织成一份结构清晰的提示词。在任务类型中选择开发类任务可生成英文工程任务单交给 Codex CLI、ChatGPT / Codex 或 IDE 插件；选择 **「日常聊天」** 则可按日常沟通视角追问细节，编织出更懂你处境的通用提问提示词交给 ChatGPT。
 
 ## 下载桌面版
 
-| 系统 | 下载 v1.4.0 | 安装方式 |
+| 系统 | 下载 v1.5.0 | 安装方式 |
 | --- | --- | --- |
-| Windows 10 / 11 x64 | **[安装版 EXE](https://github.com/WilhelmWang-cloud/Jennie/releases/download/v1.4.0/Jennie-1.4.0-Windows-x64-Setup.exe)** | 推荐日常使用。运行安装向导，从开始菜单打开 Jennie。 |
-| Windows 10 / 11 x64 | [免安装版 ZIP](https://github.com/WilhelmWang-cloud/Jennie/releases/download/v1.4.0/Jennie-1.4.0-Windows-x64-portable.zip) | 完整解压，打开 `Jennie` 文件夹中的 `Jennie.exe`。请保留旁边的 `_internal` 文件夹。 |
-| macOS 13 及以上 · Apple 芯片 | **[下载 DMG](https://github.com/WilhelmWang-cloud/Jennie/releases/download/v1.4.0/Jennie-1.4.0-macOS-arm64.dmg)** | 打开磁盘映像，将 Jennie 拖入「应用程序」。 |
+| Windows 10 / 11 x64 | **[安装版 EXE](https://github.com/WilhelmWang-cloud/Jennie/releases/download/v1.5.0/Jennie-1.5.0-Windows-x64-Setup.exe)** | 推荐日常使用。运行安装向导，从开始菜单打开 Jennie。 |
+| Windows 10 / 11 x64 | [免安装版 ZIP](https://github.com/WilhelmWang-cloud/Jennie/releases/download/v1.5.0/Jennie-1.5.0-Windows-x64-portable.zip) | 完整解压，打开 `Jennie` 文件夹中的 `Jennie.exe`。请保留旁边的 `_internal` 文件夹。 |
+| macOS 13 及以上 · Apple 芯片 | **[下载 DMG](https://github.com/WilhelmWang-cloud/Jennie/releases/download/v1.5.0/Jennie-1.5.0-macOS-arm64.dmg)** | 打开磁盘映像，将 Jennie 拖入「应用程序」。 |
 
 桌面版已包含 Python 环境。首次使用需要连接一个模型服务，可使用自己的 API Key 或本机运行的模型。
 
 - **Windows** 支持 Windows 10 1809 及以上的 x64 系统。若提示缺少 WebView2，请从 [微软官网](https://developer.microsoft.com/microsoft-edge/webview2/#download) 安装 Evergreen Runtime。安装版默认放在 `%LOCALAPPDATA%\Programs\Jennie`，免安装版和安装版共用同一用户的设置与历史。
 - **Mac** 可在「关于本机」中查看芯片。已有旧版的用户可以退出旧版后替换应用，原有 Jennie 设置和历史保留。
-- **下载校验** 可对照 [SHA256SUMS.txt](https://github.com/WilhelmWang-cloud/Jennie/releases/download/v1.4.0/SHA256SUMS.txt) 检查文件。Windows 版未做发布者代码签名，Mac 版使用本地签名，未经过 Apple 公证。系统可能提示无法验证开发者，请先核对来源和校验值。
+- **下载校验** 可对照 [SHA256SUMS.txt](https://github.com/WilhelmWang-cloud/Jennie/releases/download/v1.5.0/SHA256SUMS.txt) 检查文件。Windows 版未做发布者代码签名，Mac 版使用本地签名，未经过 Apple 公证。系统可能提示无法验证开发者，请先核对来源和校验值。
 
 ### macOS 首次打开弹出安全警告怎么办
 
@@ -55,12 +55,12 @@ Jennie 的名字来自珍妮纺纱机（Spinning Jenny）。输入一个想法�
 在下载目录中运行对应命令，将输出与校验文件中同名文件的值逐位比较。
 
 ```powershell
-Get-FileHash .\Jennie-1.4.0-Windows-x64-Setup.exe -Algorithm SHA256
-Get-FileHash .\Jennie-1.4.0-Windows-x64-portable.zip -Algorithm SHA256
+Get-FileHash .\Jennie-1.5.0-Windows-x64-Setup.exe -Algorithm SHA256
+Get-FileHash .\Jennie-1.5.0-Windows-x64-portable.zip -Algorithm SHA256
 ```
 
 ```bash
-shasum -a 256 Jennie-1.4.0-macOS-arm64.dmg
+shasum -a 256 Jennie-1.5.0-macOS-arm64.dmg
 ```
 
 </details>

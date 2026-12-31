@@ -73,6 +73,24 @@
     }
   ];
 
+  const DAILY_CHAT_EXAMPLES = [
+    {
+      title: "规划轻松旅行攻略", caption: "ChatGPT · 日常聊天", art: "compass", type: "daily_chat", target: "chatgpt_general",
+      task: "我想请 ChatGPT 帮我规划一次 3 天 2 晚的京都慢节奏旅行，不想特种兵打卡，希望兼顾安静街区、当地美食和避开人流的小众去处。",
+      context: "两个人出行，预算中等偏舒适，偏好步行和公共交通，不吃生食。"
+    },
+    {
+      title: "润色重要工作邮件", caption: "ChatGPT · 日常聊天", art: "mail", type: "daily_chat", target: "chatgpt_general",
+      task: "我想让 ChatGPT 帮我写一封礼貌但立场坚定的邮件，向合作方说明原定交付时间需要顺延 3 天，同时给出稳妥的阶段性进展和补偿方案。",
+      context: "对方是长期合作的外部客户，语气要专业真诚、不卑不亢。"
+    },
+    {
+      title: "理性对比做决策", caption: "ChatGPT · 日常聊天", art: "balance", type: "daily_chat", target: "chatgpt_general",
+      task: "我想让 ChatGPT 帮我客观分析该不该换一份薪资更高但通勤时间翻倍的工作，希望它从长期发展、生活质量和隐性成本多维度帮我理清思路。",
+      context: "目前工作较稳定但成长见顶，新机会是核心业务团队，单程通勤约 55 分钟。"
+    }
+  ];
+
   // Monochrome Apple Liquid Glass icons for example cards (zero color tint).
   const artwork = {
     folder: "M3 7a2 2 0 0 1 2-2h4.2l2 2H19a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z",
@@ -80,12 +98,19 @@
     gauge: "M4.6 17.5a8.5 8.5 0 1 1 14.8 0M12 13l4-4M12 13a1.2 1.2 0 1 0 0 .01",
     cart: "M4 5h2.2l2.1 9.5a1.5 1.5 0 0 0 1.5 1.2h7.4a1.5 1.5 0 0 0 1.4-1.1L20 8H7.2M10 19.5a.8.8 0 1 0 0 .01M17 19.5a.8.8 0 1 0 0 .01",
     test: "M9 4h6a1 1 0 0 1 1 1v1H8V5a1 1 0 0 1 1-1ZM6 6h12a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2Zm3 7.5 2 2 4-4.2",
-    notes: "M6 4h12a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2Zm3 5h6M9 13h6M9 17h4"
+    notes: "M6 4h12a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2Zm3 5h6M9 13h6M9 17h4",
+    compass: "M12 22a10 10 0 1 1 0-20 10 10 0 0 1 0 20Zm3.6-13.6-2.2 5.4-5.4 2.2 2.2-5.4 5.4-2.2Z",
+    mail: "M4 6h16a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2Zm0 2 8 5 8-5",
+    balance: "M12 4v16M5 8h14M7 8l-3 6h6l-3-6Zm10 0-3 6h6l-3-6ZM8 20h8"
   };
 
-  function renderExamples(offset = 0) {
-    $("#example-list").innerHTML = EXAMPLES.slice(offset, offset + 3).map((item, i) => {
-      return `<button class="example glass" data-example="${i + offset}">
+  let activeExamplePool = EXAMPLES;
+  function renderExamples(offset = 0, daily = $type?.value === "daily_chat") {
+    activeExamplePool = daily ? DAILY_CHAT_EXAMPLES : EXAMPLES;
+    const start = daily ? 0 : offset;
+    $("#btn-shuffle").hidden = daily;
+    $("#example-list").innerHTML = activeExamplePool.slice(start, start + 3).map((item, i) => {
+      return `<button class="example glass" data-example="${i + start}">
         <span class="art" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="${artwork[item.art]}"/></svg></span>
         <span><strong>${item.title}</strong><small>${item.caption}</small></span>
         <span data-icon="right">${icon("right")}</span></button>`;
@@ -797,12 +822,23 @@
   }
 
   function updateBrief() {
+    const daily = $type.value === "daily_chat";
     const count = Array.from($task.value).length;
     $("#char-count").textContent = `${count.toLocaleString("zh-CN")} 字`;
     $("#btn-clear").hidden = !count;
     $("#type-label").textContent = $type.selectedOptions[0].text;
     $("#target-label").textContent = $target.selectedOptions[0].text;
-    $("#context-label").textContent = state.context ? `项目上下文 · ${Array.from(state.context).length} 字` : "添加项目上下文";
+    $("#brief-title").textContent = daily ? "你想和 ChatGPT 聊什么？" : "你想让 Codex 做什么？";
+    $("#brief-subtitle").textContent = daily
+      ? "说出初步问题或想法，Jennie 会帮你补全背景和偏好，编织成高质量提问提示词。"
+      : "用中文描述任务，Jennie 会帮你梳理细节，编织英文提示词。";
+    $task.placeholder = daily
+      ? "描述你想问的问题、遇到的困惑，或想让 ChatGPT 帮你思考的事情…"
+      : "描述想实现的功能、遇到的问题，或粘贴一段需求…";
+    $("#context-title").textContent = daily ? "补充背景信息" : "项目上下文";
+    $("#context-label").textContent = state.context
+      ? `${daily ? "背景信息" : "项目上下文"} · ${Array.from(state.context).length} 字`
+      : (daily ? "添加背景信息" : "添加项目上下文");
     $("#btn-context").classList.toggle("active", !!state.context);
     $("#btn-context [data-icon]").innerHTML = icon(state.context ? "check-circle" : "plus-circle");
     updateSteps();
@@ -811,10 +847,11 @@
   function fillBrief(value = {}) {
     $task.value = value.raw_task || "";
     $type.value = value.task_type || "feature";
-    $target.value = value.codex_target || "codex_cli";
+    $target.value = value.codex_target || ($type.value === "daily_chat" ? "chatgpt_general" : "codex_cli");
     if (!$type.value) $type.value = "feature";
-    if (!$target.value) $target.value = "codex_cli";
+    if (!$target.value) $target.value = $type.value === "daily_chat" ? "chatgpt_general" : "codex_cli";
     state.context = value.project_context || "";
+    renderExamples(0, $type.value === "daily_chat");
     updateBrief();
   }
 
@@ -1012,7 +1049,7 @@
     if (state.busy || !readyToSend()) return;
     if (state.result && (!state.historyId || state.result.codex_prompt_markdown !== state.promptSaved)
         && !await confirmAction("重新生成提示词？", "当前未保存的英文编辑会被替换。", "重新生成")) return;
-    showLoading("正在编织提示词…", "Jennie 正在整理英文指令、中文摘要和验收方式");
+    showLoading("正在编织提示词…", $type.value === "daily_chat" ? "Jennie 正在整理背景、提问结构与偏好要求" : "Jennie 正在整理英文指令、中文摘要和验收方式");
     try {
       const res = await generateWith("generate", skip ? {} : details());
       if (skip) { state.analysis = null; state.answers = []; }
@@ -1085,6 +1122,7 @@
     $("#refine-changelog-wrap").hidden = !r.change_log_cn?.length;
     renderList("#refine-changelog", r.change_log_cn);
     $("#btn-back-stage2").innerHTML = icon("left") + (state.analysis ? "返回问答" : "修改需求");
+    $("#prompt-view-preview").lang = $type.value === "daily_chat" ? "zh-CN" : "en";
     $raw.value = r.codex_prompt_markdown;
     updateEdit();
     view("preview");
@@ -1127,7 +1165,7 @@
       }
       $("#btn-copy-prompt").focus();
     }
-    toast("已复制英文提示词");
+    toast($type.value === "daily_chat" ? "已复制提示词" : "已复制英文提示词");
   }
 
   function safeFilename(title) {
@@ -1309,7 +1347,18 @@
     };
     $("#banner-close-btn").onclick = () => { $("#global-banner").hidden = true; };
     for (const b of $$(".step-item")) b.onclick = () => goToStep(Number(b.dataset.step));
-    $task.oninput = $type.onchange = $target.onchange = () => {
+    let exampleSet = 0;
+    $type.onchange = () => {
+      if ($type.value === "daily_chat" && $target.value !== "chatgpt_general") {
+        $target.value = "chatgpt_general";
+      } else if ($type.value !== "daily_chat" && $target.value === "chatgpt_general") {
+        $target.value = "codex_cli";
+      }
+      renderExamples(exampleSet, $type.value === "daily_chat");
+      updateBrief();
+      $("#global-banner").hidden = true;
+    };
+    $task.oninput = $target.onchange = () => {
       updateBrief();
       $("#global-banner").hidden = true;
     };
@@ -1333,11 +1382,10 @@
       updateBrief();
       $context.close();
     };
-    let exampleSet = 0;
-    $("#btn-shuffle").onclick = () => { exampleSet = (exampleSet + 3) % EXAMPLES.length; renderExamples(exampleSet); };
+    $("#btn-shuffle").onclick = () => { exampleSet = (exampleSet + 3) % EXAMPLES.length; renderExamples(exampleSet, false); };
     $("#example-list").onclick = e => {
       const button = e.target.closest("[data-example]");
-      if (button) newTask(EXAMPLES[Number(button.dataset.example)]);
+      if (button) newTask(activeExamplePool[Number(button.dataset.example)]);
     };
     $("#btn-analyze").onclick = handleAnalyze;
     $("#btn-skip-qa").onclick = () => handleGenerate(true);

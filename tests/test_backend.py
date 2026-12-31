@@ -29,8 +29,13 @@ from backend.ai_client import (
 from backend.gemini_client import GeminiAPIError, _build_endpoint
 from backend.native import desktop_html
 from backend.prompts import (
+    DAILY_CHAT_ANALYZE_SYSTEM_PROMPT,
+    DAILY_CHAT_COMPILE_SYSTEM_PROMPT,
+    DAILY_CHAT_FOLLOWUP_SYSTEM_PROMPT,
+    DAILY_CHAT_REFINE_SYSTEM_PROMPT,
     build_analyze_user_prompt,
     build_compile_user_prompt,
+    build_followup_user_prompt,
     format_qa_block,
 )
 from backend.server import DispatcherHandler
@@ -626,6 +631,114 @@ class TestDispatcherEndToEnd(unittest.TestCase):
 
         st, _, hist_after = _dispatch_request("/api/history")
         self.assertEqual(len(hist_after["items"]), 0)
+
+    def test_daily_chat_prompt_weaving_uses_everyday_templates(self) -> None:
+        _dispatch_request(
+            "/api/config",
+            method="POST",
+            payload={
+                "provider": "deepseek",
+                "api_format": "openai",
+                "api_key": "sk-daily-test-key",
+                "base_url": "https://api.deepseek.com/v1",
+                "model": "deepseek-chat",
+            },
+        )
+        fake_analyze = {
+            "model": "deepseek-chat",
+            "usage": {},
+            "data": {
+                "understanding": "想请 ChatGPT 规划轻松不赶路的京都 3 日游。",
+                "supervisor_note": "确认预算和饮食偏好后即可编织提问提示词。",
+                "ambiguities": ["预算区间", "是否偏好小众街区"],
+                "questions": [
+                    {
+                        "id": "q1",
+                        "category": "节奏偏好",
+                        "question": "每天希望安排几个主要地点？",
+                        "type": "single",
+                        "options": [{"value": "2-3", "label": "每天 2-3 个轻松逛", "recommended": True}],
+                    }
+                ],
+            },
+        }
+        fake_followup = {
+            "model": "deepseek-chat",
+            "usage": {},
+            "data": {"ready_to_dispatch": True, "supervisor_note": "信息已足够充分。", "questions": []},
+        }
+        fake_compile = {
+            "model": "deepseek-chat",
+            "usage": {},
+            "data": {
+                "title_cn": "京都 3 日慢旅行规划提问",
+                "title_en": "Kyoto 3-Day Slow Travel Prompt",
+                "readiness_score": 95,
+                "supervisor_verdict_cn": "背景和偏好清晰，可直接发给 ChatGPT。",
+                "cn_summary": {
+                    "goal": "规划轻松不赶路的京都 3 天 2 晚行程。",
+                    "key_decisions": ["每天 2-3 个点", "避开特种兵打卡"],
+                    "deliverables": ["分日建议与餐厅清单"],
+                    "guardrails": ["不安排清晨排队景点"],
+                    "verification_plan": ["路线顺路且留有自由放空时间"],
+                },
+                "codex_prompt_markdown": "# 请帮我规划京都 3 天 2 晚慢旅行\n\n## 背景与现状\n两个人出行，喜欢安静街区与咖啡馆。",
+                "structured_spec": {"objective": "Plan Kyoto slow trip", "task_type": "daily_chat"},
+            },
+        }
+        fake_refine = {
+            "model": "deepseek-chat",
+            "usage": {},
+            "data": {
+                **fake_compile["data"],
+                "change_log_cn": ["增加了人均 5000 元预算限制"],
+                "codex_prompt_markdown": "# 请帮我规划京都 3 天 2 晚慢旅行\n\n预算控制在人均 5000 元以内。",
+            },
+        }
+        with mock.patch.object(
+            DispatcherHandler,
+            "gemini_generate_fn",
+            side_effect=[fake_analyze, fake_followup, fake_compile, fake_refine],
+        ) as mocked:
+            st1, _, _ = _dispatch_request(
+                "/api/tasks/analyze",
+                method="POST",
+                payload={"raw_task": "帮我规划京都 3 日游", "task_type": "daily_chat", "codex_target": "chatgpt_general"},
+            )
+            self.assertEqual(st1, 200)
+            self.assertEqual(mocked.call_args_list[0].kwargs["system_prompt"], DAILY_CHAT_ANALYZE_SYSTEM_PROMPT)
+
+            st2, _, _ = _dispatch_request(
+                "/api/tasks/followup",
+                method="POST",
+                payload={"raw_task": "帮我规划京都 3 日游", "task_type": "daily_chat", "codex_target": "chatgpt_general", "qa_pairs": []},
+            )
+            self.assertEqual(st2, 200)
+            self.assertEqual(mocked.call_args_list[1].kwargs["system_prompt"], DAILY_CHAT_FOLLOWUP_SYSTEM_PROMPT)
+
+            st3, _, gen = _dispatch_request(
+                "/api/tasks/generate",
+                method="POST",
+                payload={"raw_task": "帮我规划京都 3 日游", "task_type": "daily_chat", "codex_target": "chatgpt_general", "qa_pairs": []},
+            )
+            self.assertEqual(st3, 200)
+            self.assertEqual(mocked.call_args_list[2].kwargs["system_prompt"], DAILY_CHAT_COMPILE_SYSTEM_PROMPT)
+            self.assertIn("京都", gen["result"]["codex_prompt_markdown"])
+
+            st4, _, ref = _dispatch_request(
+                "/api/tasks/refine",
+                method="POST",
+                payload={
+                    "raw_task": "帮我规划京都 3 日游",
+                    "task_type": "daily_chat",
+                    "current_result": gen["result"],
+                    "instruction": "增加人均 5000 元预算限制",
+                    "history_id": gen["history_id"],
+                },
+            )
+            self.assertEqual(st4, 200)
+            self.assertEqual(mocked.call_args_list[3].kwargs["system_prompt"], DAILY_CHAT_REFINE_SYSTEM_PROMPT)
+            self.assertIn("5000", ref["result"]["codex_prompt_markdown"])
 
     def test_network_ssl_and_disconnect_errors_are_not_mislabeled_as_disk_io(self) -> None:
         class _RaisingOpener:

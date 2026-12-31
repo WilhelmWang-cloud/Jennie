@@ -19,6 +19,10 @@ from .config import (
 from .prompts import (
     ANALYZE_SYSTEM_PROMPT,
     COMPILE_SYSTEM_PROMPT,
+    DAILY_CHAT_ANALYZE_SYSTEM_PROMPT,
+    DAILY_CHAT_COMPILE_SYSTEM_PROMPT,
+    DAILY_CHAT_FOLLOWUP_SYSTEM_PROMPT,
+    DAILY_CHAT_REFINE_SYSTEM_PROMPT,
     FOLLOWUP_SYSTEM_PROMPT,
     REFINE_SYSTEM_PROMPT,
     build_analyze_user_prompt,
@@ -94,7 +98,7 @@ def _normalize_compiled_result(data: Dict[str, Any]) -> Dict[str, Any]:
         return []
 
     if not isinstance(data.get("codex_prompt_markdown"), str) or not data["codex_prompt_markdown"].strip():
-        raise AIAPIError("模型没有返回有效的英文提示词，请重试或更换模型。", 502)
+        raise AIAPIError("模型没有返回有效的提示词，请重试或更换模型。", 502)
 
     score_raw = data.get("readiness_score", 90)
     try:
@@ -221,23 +225,29 @@ class Service:
         if not isinstance(pairs, list) or not all(isinstance(q, dict) for q in pairs):
             raise SettingsError("问答记录格式无效。")
         understanding = str(body.get("understanding") or "").strip()
+        is_daily = task["task_type"] == "daily_chat"
         if action == "analyze":
-            system = ANALYZE_SYSTEM_PROMPT
+            system = DAILY_CHAT_ANALYZE_SYSTEM_PROMPT if is_daily else ANALYZE_SYSTEM_PROMPT
             prompt = build_analyze_user_prompt(**task)
         elif action == "followup":
-            system = FOLLOWUP_SYSTEM_PROMPT
+            system = DAILY_CHAT_FOLLOWUP_SYSTEM_PROMPT if is_daily else FOLLOWUP_SYSTEM_PROMPT
             prompt = build_followup_user_prompt(**task, qa_pairs=pairs)
         elif action == "generate":
-            system = COMPILE_SYSTEM_PROMPT
+            system = DAILY_CHAT_COMPILE_SYSTEM_PROMPT if is_daily else COMPILE_SYSTEM_PROMPT
             prompt = build_compile_user_prompt(**task, qa_pairs=pairs, understanding=understanding)
         else:
             current = body.get("current_result")
             instruction = str(body.get("instruction") or "").strip()
             if not isinstance(current, dict) or not instruction:
                 raise SettingsError("请提供当前提示词和修改意见。")
-            system = REFINE_SYSTEM_PROMPT
+            spec_type = str((current.get("structured_spec") or {}).get("task_type") or "").strip()
+            refine_daily = is_daily or spec_type == "daily_chat"
+            system = DAILY_CHAT_REFINE_SYSTEM_PROMPT if refine_daily else REFINE_SYSTEM_PROMPT
             prompt = build_refine_user_prompt(
-                current_result=current, instruction=instruction, raw_task=task["raw_task"]
+                current_result=current,
+                instruction=instruction,
+                raw_task=task["raw_task"],
+                task_type="daily_chat" if refine_daily else task["task_type"],
             )
         res = self.gemini_generate_fn(
             **updated_config(load_config(), {}),
