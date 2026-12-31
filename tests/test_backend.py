@@ -333,13 +333,11 @@ class TestDispatcherEndToEnd(unittest.TestCase):
 
         status_css, _, css = _dispatch_request("/styles.css")
         self.assertEqual(status_css, 200)
-        self.assertIn("geo-light.jpg", css)
-        self.assertIn("geo-dark.jpg", css)
+        self.assertIn("wallpaper.png", css)
 
         bundled = desktop_html()
         self.assertIn("Jennie", bundled)
-        self.assertNotIn("/assets/geo-light.jpg", bundled)
-        self.assertNotIn("/assets/geo-dark.jpg", bundled)
+        self.assertNotIn("/assets/wallpaper.png", bundled)
         self.assertNotIn("plane.png", bundled)
 
         # Path traversal protection

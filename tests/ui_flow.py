@@ -82,7 +82,7 @@ def exercise(page, screenshots):
             expect(get("#toast")).not_to_be_visible()
             page.evaluate("""async () => {
                 const image = new Image();
-                image.src = '/assets/geo-' + document.documentElement.dataset.mode + '.jpg';
+                image.src = '/assets/wallpaper.png';
                 await image.decode();
                 await new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)));
             }""")
@@ -112,9 +112,24 @@ def exercise(page, screenshots):
     expect(get("#app-version")).to_have_text("Jennie " + VERSION)
     get("#cfg-opaque").check()
     expect(get("html")).to_have_attribute("data-opaque", "")
+    expect(get("#cfg-glass-opacity")).to_be_disabled()
     get("#cfg-opaque").uncheck()
+    expect(get("#cfg-glass-opacity")).to_be_enabled()
+    get("[data-settings-opacity='22']").click()
+    expect(get("#cfg-opacity-value")).to_have_text("22%")
+    get("[data-settings-opacity='42']").click()
+    expect(get("#cfg-opacity-value")).to_have_text("42%")
     get("#btn-save-settings").click()
     expect(get("#settings-modal")).not_to_be_visible()
+    get("#btn-glass-control").click()
+    expect(get("#glass-popover")).to_be_visible()
+    get("[data-opacity-preset='22']").click()
+    expect(get("#popover-opacity-value")).to_have_text("22%")
+    assert page.evaluate("getComputedStyle(document.documentElement).getPropertyValue('--glass-opacity').trim()") == "0.22"
+    get("[data-opacity-preset='42']").click()
+    expect(get("#popover-opacity-value")).to_have_text("42%")
+    page.keyboard.press("Escape")
+    expect(get("#glass-popover")).not_to_be_visible()
     expect(get("#status-dot")).to_have_class("ready")
     get("#input-raw-task").fill(BRIEF)
     get("#btn-context").click()

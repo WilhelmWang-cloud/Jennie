@@ -32,7 +32,8 @@
     close: "M6 6l12 12m0-12L6 18",
     search: "M18 10.5a7.5 7.5 0 1 1-15 0 7.5 7.5 0 1 1 15 0ZM16 16l5 5",
     trash: "M3 6h18M9 5V3h6v2M5 6l1 14a1 1 0 0 0 1 1h10a1 1 0 0 0 1-1l1-14M10 10v7m4-7v7",
-    alert: "M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0ZM12 7v6m0 4h.01"
+    alert: "M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0ZM12 7v6m0 4h.01",
+    glass: "M9 3h9a3 3 0 0 1 3 3v9a3 3 0 0 1-3 3H9a3 3 0 0 1-3-3V6a3 3 0 0 1 3-3ZM6 9H5a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2v-1"
   };
 
   function icon(name) {
@@ -72,24 +73,20 @@
     }
   ];
 
-  // Prussian Blue & Pure White geometric glass mini illustrations.
+  // Monochrome Apple Liquid Glass icons for example cards (zero color tint).
   const artwork = {
-    folder: ["#0b5c96", "#003153", '<path fill="#00233d" d="M4 14Q4 9 9 9h11l5 5h21q5 0 5 5v23q0 5-5 5H10q-6 0-6-6Z"/><rect x="6" y="17" width="43" height="22" rx="4" fill="#ffffff"/><path d="M3 24q0-4 5-4h39q5 0 5 5l-2 17q-.5 5-5 5H10q-5 0-5-5Z" fill="url(#paint)" stroke="#ffffffb8" stroke-width=".9"/>'],
-    shield: ["#0a548a", "#002845", '<path d="M28 3C21 8 17 9 8 11v14q0 16 20 26 20-10 20-26V11Q36 9 28 3" fill="url(#paint)" stroke="#ffffff77" stroke-width=".9"/><path d="M28 7q-9 5-16 6v13q0 12 16 21" fill="#ffffff" opacity=".18"/><path d="m19 26 6 6 12-13" fill="none" stroke="white" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/>'],
-    gauge: ["#0e629e", "#003153", '<path d="M5 31a23 23 0 1 1 46 0q0 8-6 14H11q-6-6-6-14" fill="url(#paint)" stroke="#ffffff77" stroke-width=".9"/><path stroke="#ffffffd8" stroke-linecap="round" stroke-width="3" fill="none" d="m13 31h-3m6-10-2-2m14-3v-3m15 18h3M24 35l15-13"/><path d="m24 30 16-10-10 16z" fill="#fff"/><circle cx="27" cy="33" r="5" fill="white"/>'],
-    cart: ["#0a558c", "#00243f", '<rect x="5" y="5" width="46" height="46" rx="13" fill="url(#paint)" stroke="#ffffff66" stroke-width=".9"/><path stroke="white" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" fill="none" d="M12 16h6l4 17h15l4-12H20M24 39h1m10 0h1"/>'],
-    test: ["#0d5d96", "#003153", '<rect x="10" y="7" width="36" height="43" rx="8" fill="url(#paint)" stroke="#ffffff77" stroke-width=".9"/><rect x="19" y="4" width="18" height="9" rx="4" fill="#ffffff"/><path stroke="white" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" fill="none" d="m19 29 6 6 12-13"/>'],
-    notes: ["#094c7d", "#002642", '<rect x="7" y="6" width="42" height="44" rx="10" fill="url(#paint)" stroke="#ffffff66" stroke-width=".9"/><path fill="#ffffff" d="M7 19h42v21q0 10-10 10H17Q7 50 7 40Z"/><path stroke="#003153" stroke-width="2.2" stroke-linecap="round" d="M16 27h24M16 34h24M16 41h15"/>']
+    folder: "M3 7a2 2 0 0 1 2-2h4.2l2 2H19a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z",
+    shield: "M12 3 5 6v6c0 4.6 3 7.8 7 9 4-1.2 7-4.4 7-9V6l-7-3Zm-2.6 9.3 2 2 3.8-4.2",
+    gauge: "M4.6 17.5a8.5 8.5 0 1 1 14.8 0M12 13l4-4M12 13a1.2 1.2 0 1 0 0 .01",
+    cart: "M4 5h2.2l2.1 9.5a1.5 1.5 0 0 0 1.5 1.2h7.4a1.5 1.5 0 0 0 1.4-1.1L20 8H7.2M10 19.5a.8.8 0 1 0 0 .01M17 19.5a.8.8 0 1 0 0 .01",
+    test: "M9 4h6a1 1 0 0 1 1 1v1H8V5a1 1 0 0 1 1-1ZM6 6h12a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2Zm3 7.5 2 2 4-4.2",
+    notes: "M6 4h12a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2Zm3 5h6M9 13h6M9 17h4"
   };
 
   function renderExamples(offset = 0) {
     $("#example-list").innerHTML = EXAMPLES.slice(offset, offset + 3).map((item, i) => {
-      const [light, deep, drawing] = artwork[item.art];
       return `<button class="example glass" data-example="${i + offset}">
-        <span class="art" aria-hidden="true"><svg viewBox="0 0 56 56"><defs>
-          <linearGradient id="${item.art}" x2="0" y2="1">
-          <stop stop-color="${light}"/><stop offset="1" stop-color="${deep}"/></linearGradient></defs>
-          ${drawing.replace("#paint", "#" + item.art)}</svg></span>
+        <span class="art" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="${artwork[item.art]}"/></svg></span>
         <span><strong>${item.title}</strong><small>${item.caption}</small></span>
         <span data-icon="right">${icon("right")}</span></button>`;
     }).join("");
@@ -195,10 +192,19 @@
   }
 
 
+  const MIN_GLASS_OPACITY = 10;
+  const MAX_GLASS_OPACITY = 95;
+  const DEFAULT_GLASS_OPACITY = 42;
+
+  function clampOpacity(value, fallback = DEFAULT_GLASS_OPACITY) {
+    const n = Math.round(Number(value));
+    return Number.isFinite(n) ? Math.max(MIN_GLASS_OPACITY, Math.min(MAX_GLASS_OPACITY, n)) : fallback;
+  }
+
   const state = {
     step: 1, config: null, context: "", analysis: null, answers: [], result: null,
     historyId: null, dirty: false, promptSaved: "", snapshot: "", resultAnswers: "", busy: false,
-    prefs: { theme: "system", opaque: false }, nativeGlass: false,
+    prefs: { theme: "system", opaque: false, glass_opacity: DEFAULT_GLASS_OPACITY }, nativeGlass: false,
   };
   const mediaDark = matchMedia("(prefers-color-scheme: dark)");
   const reduceTransparency = matchMedia("(prefers-reduced-transparency: reduce)");
@@ -251,7 +257,15 @@
     return res;
   }
 
+  function closeGlassPopover() {
+    const popover = $("#glass-popover");
+    if (!popover || popover.hidden) return;
+    popover.hidden = true;
+    $("#btn-glass-control")?.setAttribute("aria-expanded", "false");
+  }
+
   function showDialog(dialog) {
+    closeGlassPopover();
     $("#global-banner").hidden = true;
     dialog.showModal();
     syncChrome();
@@ -291,34 +305,95 @@
     });
   }
 
-  function applyAppearance({theme, opaque}) {
-    root.dataset.theme = theme;
-    root.dataset.mode = theme === "system" ? (mediaDark.matches ? "dark" : "light") : theme;
-    root.toggleAttribute("data-opaque", opaque || reduceTransparency.matches || highContrast.matches || forcedColors.matches);
+  function syncOpacityControls(opacity, isOpaque, theme) {
+    const pct = `${((opacity - MIN_GLASS_OPACITY) / (MAX_GLASS_OPACITY - MIN_GLASS_OPACITY)) * 100}%`;
+    for (const [sliderSel, outSel] of [
+      ["#popover-glass-opacity", "#popover-opacity-value"],
+      ["#cfg-glass-opacity", "#cfg-opacity-value"]
+    ]) {
+      const slider = $(sliderSel);
+      const output = $(outSel);
+      if (slider) {
+        slider.value = String(opacity);
+        slider.style.setProperty("--range-pct", pct);
+      }
+      if (output) output.textContent = `${opacity}%`;
+    }
+    const cfgSlider = $("#cfg-glass-opacity");
+    const cfgGroup = $("#cfg-opacity-group");
+    if (cfgSlider) cfgSlider.disabled = !!isOpaque;
+    if (cfgGroup) cfgGroup.classList.toggle("is-disabled", !!isOpaque);
+    const hint = $("#cfg-opacity-hint");
+    if (hint) {
+      hint.textContent = isOpaque
+        ? "已开启「降低透明度」，关闭后可自由调节玻璃透光程度。"
+        : "调节主界面和弹窗玻璃的透光程度，可在顶部玻璃图标处实时预览。";
+    }
+    $$("[data-opacity-preset]").forEach(btn => {
+      btn.setAttribute("aria-pressed", String(!isOpaque && Number(btn.dataset.opacityPreset) === opacity));
+    });
+    $$("[data-settings-opacity]").forEach(btn => {
+      btn.setAttribute("aria-pressed", String(!isOpaque && Number(btn.dataset.settingsOpacity) === opacity));
+    });
+    $$("[data-theme-quick]").forEach(btn => {
+      btn.setAttribute("aria-pressed", String(btn.dataset.themeQuick === theme));
+    });
+  }
+
+  function applyAppearance({theme, opaque, glass_opacity}) {
+    const resolvedTheme = ["light", "dark", "system"].includes(theme) ? theme : "system";
+    const opacity = clampOpacity(glass_opacity, state.prefs.glass_opacity);
+    const ratio = opacity / 100;
+    const effectiveOpaque = !!(opaque || reduceTransparency.matches || highContrast.matches || forcedColors.matches);
+    root.dataset.theme = resolvedTheme;
+    root.dataset.mode = resolvedTheme === "system" ? (mediaDark.matches ? "dark" : "light") : resolvedTheme;
+    root.toggleAttribute("data-opaque", effectiveOpaque);
+    root.style.setProperty("--glass-opacity", ratio.toFixed(2));
+    root.style.setProperty("--glass-blur", `${Math.round(18 + ratio * 22)}px`);
+    root.style.setProperty("--glass-saturate", `${Math.round(205 - ratio * 55)}%`);
+    syncOpacityControls(opacity, effectiveOpaque, resolvedTheme);
     syncChrome();
   }
 
   async function loadAppearance() {
     if (desktop) {
       const data = await bridge().appearance(null);
-      state.prefs = {theme: data.theme, opaque: data.opaque};
+      state.prefs = {
+        theme: data.theme,
+        opaque: !!data.opaque,
+        glass_opacity: clampOpacity(data.glass_opacity)
+      };
       state.nativeGlass = data.native_glass;
     } else {
       try {
         const raw = localStorage.getItem("jennie.appearance") || localStorage.getItem("promptglass.appearance");
         const prefs = JSON.parse(raw);
-        if (["light","dark","system"].includes(prefs?.theme)) state.prefs = prefs;
+        if (["light","dark","system"].includes(prefs?.theme)) {
+          state.prefs = {
+            theme: prefs.theme,
+            opaque: !!prefs.opaque,
+            glass_opacity: clampOpacity(prefs.glass_opacity)
+          };
+        }
       } catch { /* Private browsing can turn off localStorage. */ }
     }
     applyAppearance(state.prefs);
   }
 
   function readPreferences() {
-    return {theme: $("#cfg-theme").value, opaque: $("#cfg-opaque").checked};
+    return {
+      theme: $("#cfg-theme").value,
+      opaque: $("#cfg-opaque").checked,
+      glass_opacity: clampOpacity($("#cfg-glass-opacity")?.value, state.prefs.glass_opacity)
+    };
   }
 
-  async function saveAppearance() {
-    const prefs = readPreferences();
+  async function saveAppearance(nextPrefs = readPreferences()) {
+    const prefs = {
+      theme: ["light", "dark", "system"].includes(nextPrefs.theme) ? nextPrefs.theme : "system",
+      opaque: !!nextPrefs.opaque,
+      glass_opacity: clampOpacity(nextPrefs.glass_opacity, state.prefs.glass_opacity)
+    };
     if (desktop) {
       const data = await bridge().appearance(prefs);
       if (!data.ok) throw new Error(data.error);
@@ -412,6 +487,7 @@
     $("#test-conn-result").hidden = true;
     $("#cfg-theme").value = state.prefs.theme;
     $("#cfg-opaque").checked = state.prefs.opaque;
+    syncOpacityControls(state.prefs.glass_opacity, state.prefs.opaque || reduceTransparency.matches || highContrast.matches || forcedColors.matches, state.prefs.theme);
     renderModels(meta.models || cfg.recommended_models || [], cfg.model);
   }
 
@@ -1121,6 +1197,50 @@
     $("#btn-test-conn").onclick = () => settingsAction("test");
     $("#btn-save-settings").onclick = () => settingsAction("save");
     $("#cfg-theme").onchange = $("#cfg-opaque").onchange = () => applyAppearance(readPreferences());
+    $("#cfg-glass-opacity").oninput = () => applyAppearance(readPreferences());
+    for (const btn of $$("[data-settings-opacity]")) {
+      btn.onclick = () => {
+        $("#cfg-opaque").checked = false;
+        $("#cfg-glass-opacity").value = btn.dataset.settingsOpacity;
+        applyAppearance(readPreferences());
+      };
+    }
+    $("#btn-glass-control").onclick = e => {
+      e.stopPropagation();
+      const popover = $("#glass-popover");
+      const open = popover.hidden;
+      popover.hidden = !open;
+      e.currentTarget.setAttribute("aria-expanded", String(open));
+      if (open) {
+        syncOpacityControls(state.prefs.glass_opacity, root.hasAttribute("data-opaque"), state.prefs.theme);
+        $("#popover-glass-opacity").focus();
+      }
+    };
+    $("#popover-glass-opacity").oninput = e => {
+      const next = { ...state.prefs, opaque: false, glass_opacity: clampOpacity(e.target.value) };
+      applyAppearance(next);
+    };
+    $("#popover-glass-opacity").onchange = e => {
+      saveAppearance({ ...state.prefs, opaque: false, glass_opacity: clampOpacity(e.target.value) }).catch(err => errorMessage(err.message));
+    };
+    for (const btn of $$("[data-opacity-preset]")) {
+      btn.onclick = () => {
+        saveAppearance({ ...state.prefs, opaque: false, glass_opacity: clampOpacity(btn.dataset.opacityPreset) }).catch(err => errorMessage(err.message));
+      };
+    }
+    for (const btn of $$("[data-theme-quick]")) {
+      btn.onclick = () => {
+        saveAppearance({ ...state.prefs, theme: btn.dataset.themeQuick }).catch(err => errorMessage(err.message));
+      };
+    }
+    document.addEventListener("pointerdown", e => {
+      const popover = $("#glass-popover");
+      if (!popover || popover.hidden) return;
+      if (!popover.contains(e.target) && !$("#btn-glass-control").contains(e.target)) closeGlassPopover();
+    });
+    window.addEventListener("keydown", e => {
+      if (e.key === "Escape") closeGlassPopover();
+    });
     $settings.addEventListener("close", () => {
       settingsAction.serial++;
       $settings.removeAttribute("aria-busy");
@@ -1135,12 +1255,35 @@
     matchMedia("(min-width: 781px)").addEventListener("change", syncChrome);
   }
 
+  async function loadDesktopWallpaper() {
+    if (!desktop || !window.pywebview?.api?.wallpaper_chunk) return;
+    const parts = [];
+    let offset = 0;
+    let mime = "image/png";
+    while (true) {
+      const res = await bridge().wallpaper_chunk(offset, 768 * 1024);
+      if (!res?.ok) return;
+      mime = res.mime || mime;
+      if (res.data) {
+        const bin = atob(res.data);
+        const bytes = new Uint8Array(bin.length);
+        for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+        parts.push(bytes);
+      }
+      if (res.done) break;
+      offset = res.next_offset;
+    }
+    if (!parts.length) return;
+    const url = URL.createObjectURL(new Blob(parts, { type: mime }));
+    root.style.setProperty("--wallpaper", `url("${url}")`);
+  }
+
   async function init() {
     bindEvents();
     renderExamples();
     updateBrief();
     try {
-      await loadAppearance();
+      await Promise.all([loadAppearance(), loadDesktopWallpaper()]);
       updateStatus((await api("/api/config")).config);
       root.dataset.ready = "true";
     } catch (err) {

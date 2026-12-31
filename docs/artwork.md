@@ -1,7 +1,7 @@
 # Jennie 视觉资源
 
-参考 Apple Human Interface Guidelines（Liquid Glass 清晰度、层次感与空间留白原则），采用**纯净白 (`#FFFFFF`) 与普鲁士蓝 (`#003153`) 撞色几何**设计：
+参考 Apple Human Interface Guidelines（Liquid Glass 清晰度、光学景深与材质层次原则），以 4K 落日金门大桥摄影壁纸配合全透明无色液态玻璃界面：
 
-- **浅色几何壁纸 `web/assets/geo-light.jpg`**：纯白留白为主，以精密叠加的普鲁士蓝与光学磨砂白几何圆弧、同心环与斜切玻璃平面构筑外围空间纵深（1586×992 JPEG）。
-- **深色几何壁纸 `web/assets/geo-dark.jpg`**：同构图暗色模式（1586×992 JPEG），以深渊普鲁士蓝（`#001829`）为静谧底色，边缘穿插普鲁士蓝与高对比纯白光学高光几何结构。
-- **应用图标 `assets/Jennie.png` 与 `web/assets/app-icon.png`**：深普鲁士蓝（`#003153`）液态玻璃圆角方形底座（1024×1024 / 160×160 透明 PNG），中央为高对比纯白发光钨丝灯泡。
+- **背景壁纸 `web/assets/wallpaper.png`**：原画质 4K 落日金门大桥摄影壁纸（3600×3600 无损 PNG）；桌面端通过原生 Bridge 分片无损加载，不受 WebView2 2 MiB HTML 体积限制。
+- **全透明可调玻璃材质**：主工作区、按钮、步骤条、示例图标与弹窗全部采用无色透明 Apple Liquid Glass 材质（无色块底色），支持在顶部玻璃浮层或「设置 → 外观与快捷键」中 10%–95% 实时调节不透明度，也可开启「降低透明度」。
+- **应用图标 `assets/Jennie.png` 与 `web/assets/app-icon.png`**：液态玻璃圆角方形底座与高对比纯白发光钨丝灯泡。

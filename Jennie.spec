@@ -14,7 +14,7 @@ if not (mac or sys.platform == "win32"):
 # No recursive copy of the project directory. Local profiles and .env are never inputs.
 public_files = [
     "web/index.html", "web/styles.css", "web/app.js",
-    "web/assets/geo-light.jpg", "web/assets/geo-dark.jpg",
+    "web/assets/wallpaper.png",
     "web/assets/app-icon.png",
 ]
 datas = [(str(root / file), str(Path(file).parent)) for file in public_files]

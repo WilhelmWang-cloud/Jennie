@@ -88,7 +88,7 @@ def run(smoke_test=False):
         APP_NAME, html=desktop_html(), js_api=bridge,
         width=1200, height=800, min_size=(820, 600), resizable=True,
         easy_drag=False, text_select=True, zoomable=True, draggable=False,
-        background_color="#001829" if read_appearance()["theme"] == "dark" else "#f7faff",
+        background_color="#0e1520" if read_appearance()["theme"] == "dark" else "#f4f6fa",
         hidden=smoke_test and sys.platform == "darwin",
     )
     bridge._window = window

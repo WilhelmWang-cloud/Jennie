@@ -17,6 +17,16 @@ from .service import MAX_REQUEST_BYTES, Service
 WEB_DIR = config.BASE_DIR / "web"
 
 _KEYRING_ACCOUNT = "APIKey"
+DEFAULT_GLASS_OPACITY = 42
+MIN_GLASS_OPACITY = 10
+MAX_GLASS_OPACITY = 95
+
+
+def _clamp_opacity(value: Any, default: int = DEFAULT_GLASS_OPACITY) -> int:
+    try:
+        return max(MIN_GLASS_OPACITY, min(MAX_GLASS_OPACITY, int(round(float(value)))))
+    except (TypeError, ValueError, OverflowError):
+        return default
 
 
 class SystemKeyStore:
@@ -60,15 +70,18 @@ def desktop_html() -> str:
     page = (WEB_DIR / "index.html").read_text(encoding="utf-8")
     css = (WEB_DIR / "styles.css").read_text(encoding="utf-8")
     js = (WEB_DIR / "app.js").read_text(encoding="utf-8")
-    for name in ("geo-light.jpg", "geo-dark.jpg", "app-icon.png"):
+    for name in ("app-icon.png",):
         mime = "image/jpeg" if name.endswith(".jpg") else "image/png"
         data = base64.b64encode((WEB_DIR / "assets" / name).read_bytes()).decode("ascii")
         url = f"data:{mime};base64,{data}"
         page = page.replace("/assets/" + name, url)
         css = css.replace("/assets/" + name, url)
+    # Full-resolution 4K wallpaper is streamed via Bridge.wallpaper_chunk so desktop_html
+    # stays far below WebView2's 2 MiB NavigateToString limit regardless of image size.
+    css = css.replace('url("/assets/wallpaper.png")', "none")
     # pywebview creates its bridge functions with new Function. Only our hashed
     # startup script can run on the page. No remote script, image or fetch sources.
-    csp = ("default-src 'none'; base-uri 'none'; form-action 'none'; img-src data:; "
+    csp = ("default-src 'none'; base-uri 'none'; form-action 'none'; img-src data: blob:; "
            f"style-src {_inline_hash(css)}; script-src {_inline_hash(js)} 'unsafe-eval'")
     page = page.replace('<html lang="zh-CN"', f'<html lang="zh-CN" data-platform="{sys.platform}"')
     page = page.replace("<head>", f'<head><meta http-equiv="Content-Security-Policy" content="{csp}">')
@@ -84,10 +97,14 @@ def read_appearance() -> dict:
     try:
         data = json.loads((config.DATA_DIR / "appearance.json").read_text(encoding="utf-8"))
         if isinstance(data, dict) and data.get("theme") in ("system", "light", "dark"):
-            return {"theme": data["theme"], "opaque": bool(data.get("opaque"))}
+            return {
+                "theme": data["theme"],
+                "opaque": bool(data.get("opaque")),
+                "glass_opacity": _clamp_opacity(data.get("glass_opacity")),
+            }
     except (OSError, ValueError):
         pass
-    return {"theme": "system", "opaque": False}
+    return {"theme": "system", "opaque": False, "glass_opacity": DEFAULT_GLASS_OPACITY}
 
 
 class Bridge:
@@ -106,13 +123,42 @@ class Bridge:
 
     def appearance(self, preferences: Any = None) -> dict:
         if isinstance(preferences, dict) and preferences.get("theme") in ("system", "light", "dark"):
+            current = read_appearance()
+            opacity = _clamp_opacity(
+                preferences.get("glass_opacity"),
+                default=current["glass_opacity"],
+            ) if "glass_opacity" in preferences else current["glass_opacity"]
             try:
                 write_json(config.DATA_DIR / "appearance.json", {
-                    "theme": preferences["theme"], "opaque": bool(preferences.get("opaque"))
+                    "theme": preferences["theme"],
+                    "opaque": bool(preferences.get("opaque")),
+                    "glass_opacity": opacity,
                 })
             except OSError:
                 return {"ok": False, "error": "外观偏好写入失败。"}
         return {"ok": True, **read_appearance(), "native_glass": self._glass is not None}
+
+    def wallpaper_chunk(self, offset: int = 0, size: int = 768 * 1024) -> dict:
+        """Stream the full-resolution wallpaper in chunks without bloating desktop_html."""
+        path = WEB_DIR / "assets" / "wallpaper.png"
+        try:
+            total = path.stat().st_size
+            start = max(0, min(total, int(offset)))
+            limit = max(65536, min(1024 * 1024, int(size)))
+            with path.open("rb") as fh:
+                fh.seek(start)
+                chunk = fh.read(limit)
+        except OSError:
+            return {"ok": False, "error": "无法读取壁纸资源。"}
+        next_offset = start + len(chunk)
+        return {
+            "ok": True,
+            "mime": "image/png",
+            "total": total,
+            "next_offset": next_offset,
+            "done": next_offset >= total or not chunk,
+            "data": base64.b64encode(chunk).decode("ascii"),
+        }
 
     def set_chrome(self, theme: str, visible: bool) -> None:
         if sys.platform == "darwin":

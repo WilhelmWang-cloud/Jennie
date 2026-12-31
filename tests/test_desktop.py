@@ -128,9 +128,29 @@ class TestProfile(unittest.TestCase):
 
     def test_appearance_and_windows_profile(self):
         bridge = Bridge()
-        bridge.appearance({"theme": "dark", "opaque": True})
+        self.assertEqual(bridge.appearance()["glass_opacity"], 42)
+        bridge.appearance({"theme": "dark", "opaque": True, "glass_opacity": 48})
         self.assertTrue(bridge.appearance()["opaque"])
         self.assertEqual(bridge.appearance()["theme"], "dark")
+        self.assertEqual(bridge.appearance()["glass_opacity"], 48)
+        bridge.appearance({"theme": "light", "opaque": False, "glass_opacity": 5})
+        self.assertEqual(bridge.appearance()["glass_opacity"], 10)
+        bridge.appearance({"theme": "system", "opaque": False, "glass_opacity": 120})
+        self.assertEqual(bridge.appearance()["glass_opacity"], 95)
+
+        # Verify chunked wallpaper streaming reassembles the exact original file losslessly.
+        import base64
+        chunks = []
+        offset = 0
+        while True:
+            part = bridge.wallpaper_chunk(offset, 65536)
+            self.assertTrue(part["ok"])
+            chunks.append(base64.b64decode(part["data"]))
+            if part["done"]:
+                break
+            offset = part["next_offset"]
+        self.assertEqual(b"".join(chunks), (config.BASE_DIR / "web" / "assets" / "wallpaper.png").read_bytes())
+
         with patch.object(sys, "platform", "win32"), patch.dict(os.environ, LOCALAPPDATA=str(self.root)):
             self.assertEqual(config.desktop_directory(), self.root / "Jennie")
             html = desktop_html()
