@@ -10,7 +10,7 @@ import time
 from pathlib import Path
 
 from backend import config
-from backend.native import APP_NAME, Bridge, SystemKeyStore, desktop_html, read_appearance
+from backend.native import APP_NAME, Bridge, LocalKeyStore, SystemKeyStore, default_key_store, desktop_html, read_appearance
 
 
 def _smoke_flow(window, bridge) -> None:
@@ -144,12 +144,28 @@ def main() -> None:
         with tempfile.TemporaryDirectory() as tmp:
             from backend.ai_client import _build_opener
             _build_opener("", "https://example.com")  # Catch broken frozen SSL/CA bundling offline.
+            if sys.platform == "darwin":
+                # Verify macOS default store stays entirely off macOS Login Keychain.
+                import stat
+                store = default_key_store()
+                if not isinstance(store, LocalKeyStore):
+                    raise SystemExit(18)
+                secret_file = Path(tmp) / "smoke-secrets.json"
+                probe = LocalKeyStore(secret_file)
+                probe.write_provider("openai", "offline-secret")
+                if probe.read_provider("openai") != "offline-secret":
+                    raise SystemExit(19)
+                if stat.S_IMODE(secret_file.stat().st_mode) != 0o600:
+                    raise SystemExit(20)
+                probe.write_provider("openai", "")
+                if secret_file.exists():
+                    raise SystemExit(21)
             config.use_desktop(EmptyStore(), Path(tmp))
             config.save_config({"provider": "ollama", "base_url": "http://127.0.0.1:11434/v1",
                                 "model": "offline-test"})
             run(smoke_test=True)
     else:
-        config.use_desktop(SystemKeyStore())
+        config.use_desktop(default_key_store())
         run()
 
 

@@ -18,6 +18,8 @@ def write_private(path: Path, text: str) -> None:
             stream.write(text)
             stream.flush()
             os.fsync(stream.fileno())
+        if os.name == "posix":
+            os.chmod(name, 0o600)
         os.replace(name, path)
     finally:
         Path(name).unlink(missing_ok=True)

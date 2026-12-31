@@ -68,7 +68,7 @@ python desktop.py --smoke-test
 
 ## 本地打包桌面安装包
 
-构建必须在对应目标操作系统上运行（Windows 上构建 Windows 版，macOS 上构建 macOS 版），且构建脚本会自动校验打包产物中不含任何 `config.json`、`history.json`、`.env` 等私有文件。
+构建必须在对应目标操作系统上运行（Windows 上构建 Windows 版，macOS 上构建 macOS 版），且构建脚本会自动校验打包产物中不含任何 `config.json`、`history.json`、`secrets.json`、`.env` 等私有文件。
 
 ```bash
 python -m pip install -r requirements-build.txt

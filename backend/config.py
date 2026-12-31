@@ -768,7 +768,7 @@ def public_config(cfg: Dict[str, Any]) -> Dict[str, Any]:
         "has_api_key": bool(cfg.get("api_key")),
         "is_ready": config_is_ready(cfg),
         "api_key_masked": mask_api_key(cfg.get("api_key", "")),
-        "key_storage": "system" if _key_store is not None else "file",
+        "key_storage": getattr(_key_store, "storage_type", "system") if _key_store is not None else "file",
         "base_url": cfg.get("base_url", DEFAULT_BASE_URL),
         "model": cfg.get("model", DEFAULT_MODEL),
         "proxy_url": cfg.get("proxy_url", ""),

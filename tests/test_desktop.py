@@ -2,6 +2,7 @@
 
 import json
 import os
+import stat
 import sys
 import tempfile
 import unittest
@@ -10,7 +11,7 @@ from pathlib import Path
 from unittest.mock import MagicMock, patch
 
 from backend import config, windows
-from backend.native import Bridge, SystemKeyStore, desktop_html
+from backend.native import Bridge, LocalKeyStore, SystemKeyStore, default_key_store, desktop_html
 
 
 class MemoryStore:
@@ -166,6 +167,45 @@ class TestProfile(unittest.TestCase):
         self.assertEqual(back["provider"], "gemini")
         self.assertEqual(back["model"], "gemini-2.5-pro")
         self.assertEqual(back["api_key"], "AIza-gemini-2222")
+
+    def test_local_key_store_0600_multi_provider_and_zero_keychain(self):
+        with patch.object(sys, "platform", "darwin"), \
+                patch.dict(sys.modules, {"keyring": None, "keyring.backends": None, "keyring.backends.macOS": None}):
+            store = default_key_store()
+            self.assertIsInstance(store, LocalKeyStore)
+            config.use_desktop(store, self.root)
+
+            # Startup, save multiple providers, switch models/providers, and clear keys without touching Keychain.
+            initial = config.public_config(config.load_config())
+            self.assertEqual(initial["key_storage"], "local_private")
+
+            config.save_config({"provider": "deepseek", "api_key": "sk-deepseek-local", "model": "deepseek-chat"})
+            config.save_config({"provider": "openai", "api_key": "sk-openai-local", "model": "gpt-4.1"})
+
+            secret_path = self.root / "secrets.json"
+            self.assertTrue(secret_path.is_file())
+            if os.name == "posix":
+                self.assertEqual(stat.S_IMODE(secret_path.stat().st_mode), 0o600)
+            config_text = config.CONFIG_PATH.read_text(encoding="utf-8")
+            self.assertNotIn("sk-deepseek-local", config_text)
+            self.assertNotIn("sk-openai-local", config_text)
+
+            switched = config.switch_profile("deepseek", "deepseek-reasoner")
+            self.assertEqual(switched["provider"], "deepseek")
+            self.assertEqual(switched["model"], "deepseek-reasoner")
+            self.assertEqual(switched["api_key"], "sk-deepseek-local")
+
+            # Failed config.json write rolls back secrets.json cleanly.
+            with patch("backend.config.write_json", side_effect=OSError), self.assertRaises(config.SettingsError):
+                config.save_config({"api_key": "sk-deepseek-should-rollback"})
+            self.assertEqual(config.load_config()["api_key"], "sk-deepseek-local")
+
+            # Clearing all provider keys removes secrets.json cleanly.
+            config.save_config({"clear_api_key": True})
+            self.assertTrue(secret_path.is_file())
+            config.switch_profile("openai")
+            config.save_config({"clear_api_key": True})
+            self.assertFalse(secret_path.exists())
 
     def test_appearance_and_windows_profile(self):
         bridge = Bridge()

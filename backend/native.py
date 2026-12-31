@@ -7,6 +7,7 @@ import hashlib
 import json
 import re
 import sys
+import threading
 from pathlib import Path
 from typing import Any
 
@@ -31,6 +32,8 @@ def _clamp_opacity(value: Any, default: int = DEFAULT_GLASS_OPACITY) -> int:
 
 class SystemKeyStore:
     """Use the native backend explicitly. Never silently fall back to plaintext."""
+
+    storage_type = "system"
 
     def __init__(self, service: str = APP_NAME) -> None:
         self._service = service
@@ -64,6 +67,67 @@ class SystemKeyStore:
 
     def write_provider(self, provider: str, secret: str) -> None:
         self.write(secret, f"{_KEYRING_ACCOUNT}:{provider}")
+
+
+class LocalKeyStore:
+    """Per-user 0600 private file store used on macOS to avoid ad-hoc Keychain ACL prompts."""
+
+    storage_type = "local_private"
+
+    def __init__(self, path: Path | None = None) -> None:
+        self._path = path
+        self._lock = threading.RLock()
+
+    def _store_path(self) -> Path:
+        return self._path if self._path is not None else config.DATA_DIR / "secrets.json"
+
+    def _load_map(self) -> dict[str, str]:
+        path = self._store_path()
+        try:
+            raw = json.loads(path.read_text(encoding="utf-8"))
+        except FileNotFoundError:
+            return {}
+        except (OSError, ValueError):
+            raise config.SettingsError("本地私密密钥文件无法读取，请检查用户目录权限后重试。") from None
+        if not isinstance(raw, dict):
+            raise config.SettingsError("本地私密密钥文件格式异常，请检查后重试。")
+        return {k: v for k, v in raw.items() if isinstance(k, str) and isinstance(v, str) and v}
+
+    def read(self, account: str = _KEYRING_ACCOUNT) -> str:
+        with self._lock:
+            return self._load_map().get(account, "")
+
+    def write(self, secret: str, account: str = _KEYRING_ACCOUNT) -> None:
+        with self._lock:
+            path = self._store_path()
+            data = self._load_map()
+            if secret:
+                data[account] = secret
+            elif account in data:
+                del data[account]
+            else:
+                return
+            try:
+                if data:
+                    write_json(path, data)
+                else:
+                    path.unlink(missing_ok=True)
+            except OSError:
+                raise config.SettingsError("无法更新本地私密密钥文件，已取消保存。请检查用户目录权限。") from None
+
+    def read_provider(self, provider: str) -> str:
+        return self.read(f"{_KEYRING_ACCOUNT}:{provider}")
+
+    def write_provider(self, provider: str, secret: str) -> None:
+        self.write(secret, f"{_KEYRING_ACCOUNT}:{provider}")
+
+
+def default_key_store() -> config.KeyStore:
+    if sys.platform == "darwin":
+        return LocalKeyStore()
+    if sys.platform == "win32":
+        return SystemKeyStore()
+    raise RuntimeError("桌面版目前支持 macOS 和 Windows。")
 
 
 def _inline_hash(source: str) -> str:

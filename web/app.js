@@ -645,9 +645,11 @@
     updateKeyPlaceholder(meta, true);
     $("#btn-remove-key").hidden = !cfg.has_api_key;
     $("#btn-import").hidden = !desktop;
-    $("#cfg-key-hint").textContent = cfg.key_storage === "system"
-      ? (mac ? "密钥保存在 macOS 钥匙串。" : "密钥保存在 Windows 凭据管理器。")
-      : "浏览器版将密钥保存在本机 data/config.json。";
+    $("#cfg-key-hint").textContent = cfg.key_storage === "local_private"
+      ? "密钥保存在本机当前用户私密文件（0600 权限），切换模型或升级版本无需解锁系统钥匙串。"
+      : cfg.key_storage === "system"
+        ? (mac ? "密钥保存在 macOS 钥匙串。" : "密钥保存在 Windows 凭据管理器。")
+        : "浏览器版将密钥保存在本机 data/config.json。";
     $("#cfg-base-url").value = cfg.base_url || meta.base_url || "";
     $("#cfg-base-url").placeholder = meta.base_url || "https://api.example.com/v1";
     $("#cfg-proxy-url").value = cfg.proxy_url || "";

@@ -78,7 +78,7 @@ def main() -> None:
     os.environ.setdefault("PYINSTALLER_CONFIG_DIR", str(ROOT / "build" / "cache"))
     run(sys.executable, "-m", "PyInstaller", "--noconfirm", "--clean", "Jennie.spec")
     bundle = DIST / (APP_NAME + ".app" if mac else APP_NAME)
-    if any(p.name.lower() in {"config.json", "history.json", ".env", "appearance.json"} for p in bundle.rglob("*")):
+    if any(p.name.lower() in {"config.json", "history.json", "secrets.json", ".env", "appearance.json"} for p in bundle.rglob("*")):
         raise SystemExit("A private profile file was found in the build. Stopping.")
     if mac:
         run("codesign", "--verify", "--deep", "--strict", str(bundle))
